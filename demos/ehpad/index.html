@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur pilote de crise EHPAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout : salle de contrôle claire. Maquette 3D à gauche, régie dessous, tablette du pilote à droite. */
+:root{
+  color-scheme: light;
+  --paper:#e9edf2;
+  --panel:#ffffff;
+  --ink:#14263d;
+  --muted:#5b6a7e;
+  --line:#d3dae3;
+  --accent:#1f5fbf;
+  --accent-soft:#e4edfb;
+  --crit:#c2362b;
+  --crit-soft:#fbe9e6;
+  --warn:#b96f00;
+  --warn-soft:#fdf2dc;
+  --ok:#1d7f5f;
+  --ok-soft:#e2f4ec;
+  --fragile:#b0457a;
+  --sup:#6b3fa0;
+  --display:"Bricolage Grotesque","Trebuchet MS",sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h3,h4,p{margin:0}
+[hidden]{display:none!important}
+
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 408px;grid-template-rows:auto minmax(0,1fr);gap:10px 12px;padding:10px 14px 12px}
+.top{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.brand h1{font-family:var(--display);font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.1}
+.brand p{color:var(--muted);font-size:12.5px}
+.timectl{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.clock{font-family:var(--mono);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;padding:5px 11px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.world button[aria-pressed="true"]{background:var(--accent)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:5px 12px;font-size:13px}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:#184c9a}
+
+.left{min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px}
+.stage{position:relative;flex:1;min-height:300px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(#a9d6f5,#eaf5fc)}
+#gl{position:absolute;inset:0}
+#gl canvas{display:block;width:100%;height:100%;touch-action:none}
+#gl p{padding:70px 24px;max-width:46ch}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;line-height:1.5;padding:0 6px;border-radius:6px;background:rgba(255,255,255,.92);color:var(--ink);font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(20,38,61,.2);will-change:transform}
+.lab.zone{font-family:var(--mono);padding-left:2px}
+.lab.zone b{display:inline-block;font-family:var(--body);font-weight:600;background:var(--ink);color:#fff;border-radius:4px;padding:0 5px;margin-right:4px}
+.lab.zone.ref{font-family:var(--body)}
+.lab.zone.ref b{background:var(--accent)}
+.lab.zone.hot{background:var(--crit);color:#fff}
+.lab.zone.hot b{background:#fff;color:var(--crit)}
+.lab i{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 4px 0 6px;background:#9aa4b0}
+.lab i.on{background:#2f8fd8}.lab i.bad{background:var(--crit)}
+.lab.name{background:rgba(20,38,61,.88);color:#fff;font-weight:600;font-size:11.5px}
+.lab.tag{font-family:var(--mono)}
+.lab.bad{background:var(--crit);color:#fff}
+.lab.warn{background:var(--warn);color:#fff}
+.hud{position:absolute;z-index:2}
+.weather{left:12px;top:12px;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.92);border-radius:12px;padding:7px 12px 7px 9px;box-shadow:0 1px 3px rgba(20,38,61,.18)}
+.weather b{display:block;font-family:var(--mono);font-weight:500;font-size:14px;font-variant-numeric:tabular-nums}
+.orb{width:30px;height:30px;border-radius:50%;background:#ffd04a;box-shadow:0 0 0 5px rgba(255,208,74,.3);flex:none}
+.orb.night{background:#dfe7f7;box-shadow:inset -8px -3px 0 #a9b6d2}
+.vig{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:0 8px;color:#fff;background:#2f9e6b}
+.vig.v1{background:#dd7a00}.vig.v2{background:var(--crit)}.vig.v3{background:#7a1526}
+.views{right:12px;bottom:10px;box-shadow:0 1px 3px rgba(20,38,61,.18)}
+.views button{font-size:12.5px;padding:5px 9px}
+.views button:hover{background:var(--accent-soft)}
+.caption{left:50%;bottom:54px;transform:translateX(-50%);max-width:min(78%,640px);background:rgba(15,25,42,.9);color:#fff;font-size:15.5px;font-weight:500;line-height:1.35;border-radius:12px;padding:9px 16px;text-align:center;text-wrap:balance}
+.chipbar{left:12px;top:66px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.chip{display:none;background:var(--crit);color:#fff;font-weight:600;border-radius:999px;padding:3px 12px;font-size:12.5px}
+.chip.slow{background:rgba(20,38,61,.8);font-weight:500}
+.chip.on{display:inline-block}
+.legend{left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 14px;background:rgba(255,255,255,.92);border-radius:9px;padding:5px 10px;font-size:12px;max-width:calc(100% - 370px)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot.fragile{background:var(--fragile);box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--fragile)}
+.dot.resident{background:#7f8fa8}.dot.carer{background:#1f8a8a}.dot.op{background:var(--sup)}
+.scale{width:84px;height:8px;border-radius:4px;background:linear-gradient(90deg,#4f9bd9 0%,#7cc4b0 20%,#bcd77a 30%,#f2c14e 40%,#ee8434 50%,#c8312b 65%,#7a1526 100%)}
+
+.regie{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:9px 14px 11px;display:flex;flex-direction:column;gap:7px}
+.rg-title{display:flex;align-items:baseline;gap:10px}
+.rg-title b{font-family:var(--display);font-size:15px}
+.rg-title span{color:var(--muted);font-size:12.5px}
+.rg-row{display:grid;grid-template-columns:auto minmax(250px,1fr) auto;gap:10px 22px;align-items:start}
+.rg-group h3.gap{margin-top:5px}
+.scn{display:flex;align-items:center;gap:10px}
+.scn .hint{max-width:150px;line-height:1.25}
+.rg-group{display:flex;flex-direction:column;gap:5px;min-width:0}
+.rg-group h3{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.hint{font-size:11.5px;color:var(--muted)}
+.vd{width:9px;height:9px;border-radius:50%;background:#2f9e6b;display:inline-block}
+.vd.v1{background:#dd7a00}.vd.v2{background:var(--crit)}.vd.v3{background:#7a1526}
+.seg.tight button{padding:5px 8px}
+.crises{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.crisis{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:5px 10px;min-width:0;text-align:left;display:flex;flex-direction:column;line-height:1.3}
+.crisis b{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crisis span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crisis:hover{border-color:var(--ink)}
+.crisis[aria-pressed="true"]{background:var(--crit-soft);border-color:var(--crit);box-shadow:inset 4px 0 0 var(--crit)}
+.crisis[aria-pressed="true"] span{color:var(--crit)}
+.crisis:disabled{opacity:.45;cursor:not-allowed}
+.range{display:flex;justify-content:space-between;gap:14px;font-size:13px}
+.range output{font-family:var(--mono);font-weight:500}
+input[type=range]{width:100%;min-width:150px;accent-color:var(--accent);margin:0}
+.check{display:flex;gap:7px;align-items:center;font-size:13px;white-space:nowrap}
+.check input{accent-color:var(--accent);margin:0}
+
+/* ---------- tablette ---------- */
+.side{min-height:0;display:flex}
+.tablet{flex:1;min-height:0;background:#0f1826;border-radius:30px;padding:11px;box-shadow:0 10px 28px rgba(15,24,38,.28),inset 0 0 0 1.5px #2a3a52;display:flex}
+.screen{flex:1;min-width:0;min-height:0;background:#f4f6f9;border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.statusbar{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:500;padding:6px 14px 3px;font-variant-numeric:tabular-nums}
+.sb-r{display:flex;align-items:center;gap:6px}
+.lk{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.lk.off{background:var(--crit)}.lk.none{background:#9aa4b0}
+.batt{width:20px;height:10px;border:1.5px solid var(--ink);border-radius:3px;position:relative;margin-left:4px}
+.batt:after{content:"";position:absolute;inset:1px 5px 1px 1px;background:var(--ink);border-radius:1px}
+.apphead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 14px 9px}
+.apphead b{font-family:var(--display);font-size:17px;display:block;line-height:1.15}
+.apphead span{font-size:11.5px;color:var(--muted)}
+.apphead .vig{color:#fff;font-size:12px;padding:2px 10px;flex:none}
+.callbar{display:flex;align-items:center;gap:9px;background:var(--sup);color:#fff;font-size:12.5px;font-weight:500;padding:7px 14px;line-height:1.3}
+.callbar.local{background:var(--warn)}
+.ph{width:18px;height:18px;border-radius:50%;background:#fff;flex:none;animation:ring 1s ease-in-out infinite}
+@keyframes ring{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}60%{box-shadow:0 0 0 7px rgba(255,255,255,0)}}
+.tabs{display:flex;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:transparent;padding:8px 2px 7px;font-size:12.5px;font-weight:500;color:var(--muted);border-bottom:2.5px solid transparent;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.badge{display:inline-block;min-width:16px;margin-left:5px;font-style:normal;font-size:10.5px;font-weight:700;line-height:16px;border-radius:8px;background:var(--crit);color:#fff;text-align:center}
+.panes{flex:1;min-height:0;overflow-y:auto}
+.pane{padding:12px 13px 16px;display:flex;flex-direction:column;gap:10px}
+.pane h4{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.pane h4 small{font-size:11px;font-weight:400;letter-spacing:0;text-transform:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.plan{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px 11px;display:flex;flex-direction:column;gap:6px}
+.plan.proposed{border-color:var(--warn);box-shadow:inset 4px 0 0 var(--warn)}
+.plan.active{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+.plan header{display:flex;justify-content:space-between;align-items:center;font-size:11.5px}
+.plan .when{font-family:var(--mono);color:var(--muted)}
+.prio{font-weight:600;border-radius:999px;padding:0 9px;background:var(--accent-soft);color:var(--accent)}
+.prio.p-sante{background:var(--crit-soft);color:var(--crit)}
+.prio.p-cont{background:var(--warn-soft);color:var(--warn)}
+.plan h4{font-family:var(--display);font-size:15.5px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink);line-height:1.2}
+.why{font-size:12.5px;color:var(--muted)}
+.arb{font-size:12.5px;background:var(--warn-soft);border-radius:8px;padding:5px 8px}
+.acts{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.acts li{display:grid;grid-template-columns:auto 1fr auto;gap:7px;align-items:start;font-size:12.5px;line-height:1.35}
+.who{font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;background:var(--accent-soft);color:var(--accent);margin-top:1px}
+.who.w-Soignants{background:var(--ok-soft);color:var(--ok)}
+.stt{font-size:11px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.a-done .stt{color:var(--ok);font-weight:600}
+.a-run .stt{color:var(--accent);font-weight:600}
+.plan .btn{align-self:flex-start;margin-top:3px;padding:8px 18px;font-size:14px;animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{0%,100%{box-shadow:0 0 0 0 rgba(31,95,191,.55)}60%{box-shadow:0 0 0 9px rgba(31,95,191,0)}}
+.mode{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--muted)}
+.mode .seg button{font-size:12.5px;padding:4px 10px}
+.mode .seg button[aria-pressed="true"]{background:var(--accent)}
+.auto{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;margin-top:2px}
+.cdbar{display:block;height:4px;border-radius:2px;background:var(--paper);overflow:hidden}
+.cdbar b{display:block;height:100%;width:0;background:var(--warn);border-radius:2px}
+.done-list{list-style:none;margin:0;padding:0;font-size:12.5px}
+.done-list li{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
+.done-list li:last-child{border-bottom:0}
+.done-list time{font-family:var(--mono);font-size:11.5px;color:var(--muted);flex:none}
+.done-list .x{color:var(--muted);text-decoration:line-through}
+.empty{font-size:13px;color:var(--muted)}
+.sit{font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.sit b{font-weight:600}
+.prio-list{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px;counter-reset:p}
+.prio-list li{counter-increment:p;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 9px 1px 4px;background:var(--panel)}
+.prio-list li:before{content:counter(p);display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:var(--ink);color:#fff;font-size:10.5px;font-weight:600;margin-right:5px}
+.small{font-size:12px;color:var(--muted)}
+
+.syn{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,2fr);grid-template-rows:auto 16px auto;gap:4px}
+.cell{border-radius:8px;padding:4px 5px 5px;display:flex;flex-direction:column;gap:1px;min-width:0;border:1.5px solid transparent;background:#dfe5ec}
+.cell.hot{border-color:var(--crit)}
+.cn{font-size:10.5px;color:rgba(20,38,61,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct{font-family:var(--mono);font-size:13.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.ci{display:flex;align-items:center;gap:3px;min-height:13px;flex-wrap:wrap}
+.pp{width:9px;height:9px;border-radius:50%;background:#5b6b8c;flex:none}
+.pp.f{background:var(--fragile)}
+.pp.away{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(20,38,61,.35)}
+.ic{width:12px;height:12px;display:none;color:var(--ink)}
+.ic svg{display:block;width:12px;height:12px}
+.cell.st .ic.s,.cell.vt .ic.v,.cell.ac .ic.a{display:block}
+.cell.ac .ic.a{color:#1769b5}
+.corr{grid-column:1/-1;grid-row:2;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:#e3e7ec;border-radius:5px;text-align:center;line-height:16px}
+.cell.ref .cn{font-weight:600;color:var(--ink)}
+.acs{font-size:10.5px;color:rgba(20,38,61,.8)}
+.cell.fault .acs{color:var(--crit);font-weight:600}
+.synleg{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11.5px;color:var(--muted);margin-top:-4px}
+.synleg span{display:inline-flex;align-items:center;gap:4px}
+.synleg .ic{display:block}
+.eq{margin:0;display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:12.5px}
+.eq dt{color:var(--muted)}
+.eq dd{margin:0;text-align:right;font-weight:500}
+.eq dd.on{color:var(--accent)}.eq dd.bad{color:var(--crit)}.eq dd.off{color:var(--muted);font-weight:400}
+.bar{position:relative;height:9px;border-radius:5px;background:var(--paper);overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);border-radius:5px}
+.bar i.over{background:var(--crit)}
+.barlab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+
+#log{list-style:none;margin:0;padding:0;font-size:12.5px}
+#log li{display:grid;grid-template-columns:58px 1fr;gap:6px;padding:5px 0;border-bottom:1px solid var(--line);line-height:1.35}
+#log time{font-family:var(--mono);font-size:11px;color:var(--muted);padding-top:1px}
+#log b{font-weight:600}
+.l-Pilote b{color:var(--accent)}.l-Supervision b{color:var(--sup)}.l-Soignants b{color:var(--ok)}.l-Réseau b,.l-Électricité b{color:var(--crit)}.l-Tablette b{color:var(--warn)}
+
+#chart{width:100%;height:150px;display:block}
+.kpi{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+.kpi th:first-child{width:46%}
+.kpi th,.kpi td{text-align:right;padding:4px 0 4px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:top}
+.kpi th:first-child,.kpi td:first-child{text-align:left;padding-left:0;font-weight:400}
+.kpi thead th{font-weight:600;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.kpi td.num{font-family:var(--mono);font-size:12px}
+.kpi td.bad{color:var(--crit);font-weight:500}
+.kpi td.good{color:var(--ok);font-weight:500}
+.kpi tr:last-child td{border-bottom:0}
+.crit{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.crit li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}
+.crit i{font-style:normal;font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 6px;margin-top:1px;background:#e3e7ec;color:var(--muted);white-space:nowrap}
+.crit .ok i{background:var(--ok-soft);color:var(--ok)}
+.crit .ko i{background:var(--crit-soft);color:var(--crit)}
+.crit span{display:block;color:var(--muted);font-size:12px}
+.note{font-size:11.5px;color:var(--muted)}
+
+@media (max-width:1180px){
+  html,body{height:auto}
+  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+  .stage{flex:none;height:440px}
+  .tablet{min-height:640px;max-width:520px;margin:0 auto;width:100%}
+  .screen{max-height:760px}
+  .timectl{margin-left:0}
+}
+@media (max-width:1340px){.seg.tight .vd{display:none}.seg.tight button{padding:5px 9px}.crisis b{white-space:normal}.crisis span{display:none}}
+@media (max-width:1240px){.rg-row{grid-template-columns:auto minmax(0,1fr)}}
+@media (max-width:760px){.rg-row{grid-template-columns:minmax(0,1fr)}.check{white-space:normal}}
+@media (max-width:760px){.views{left:12px;right:auto;bottom:auto;top:64px}.views button{padding:4px 8px;font-size:12px}.legend{max-width:calc(100% - 24px)}.chipbar{top:100px}}
+@media (max-width:560px){
+  .stage{height:340px}
+  .weather{padding:5px 9px 5px 7px}
+  .caption{font-size:14px;bottom:70px}
+  input[type=range]{width:100%}
+}
+@media (prefers-reduced-motion:reduce){.ph,.plan .btn{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <h1>Pilote de crise EHPAD</h1>
+      <p>Simulateur de démonstration · Groupe 4C IRIS</p>
+    </div>
+    <div class="seg world" role="group" aria-label="Monde affiché">
+      <button id="viewP" aria-pressed="true">Avec le pilote</button>
+      <button id="viewN" aria-pressed="false">Sans le pilote</button>
+    </div>
+    <div class="timectl">
+      <span class="clock" id="clock">Jour 1 · 08:00</span>
+      <div class="seg" role="group" aria-label="Vitesse">
+        <button id="sp1" aria-pressed="false">Lent</button>
+        <button id="sp2" aria-pressed="true">Normal</button>
+        <button id="sp3" aria-pressed="false">Rapide</button>
+      </div>
+      <button class="btn" id="pause">Pause</button>
+      <button class="btn" id="reset">Recommencer</button>
+    </div>
+  </header>
+
+  <main class="left">
+    <section class="stage" id="stage" aria-label="Maquette 3D de l'EHPAD et du centre de supervision">
+      <div id="gl"></div>
+      <div id="labels"></div>
+      <div class="hud weather">
+        <span class="orb" id="orb"></span>
+        <div><b id="wTemp">25,0 °C dehors</b><span class="vig v1" id="wVig">Vigilance orange</span></div>
+      </div>
+      <div class="hud views seg" role="group" aria-label="Point de vue">
+        <button data-view="all">Ensemble</button>
+        <button data-view="ehpad">EHPAD</button>
+        <button data-view="refuges">Pièces refuges</button>
+        <button data-view="sup">Supervision</button>
+      </div>
+      <div class="hud chipbar">
+        <span class="chip" id="blackout">Disjonction : tout le bâtiment est coupé</span>
+        <span class="chip slow" id="slowmo"></span>
+      </div>
+      <div class="hud caption" id="caption" hidden></div>
+      <div class="hud legend">
+        <span><i class="dot fragile"></i>Résident fragile</span>
+        <span><i class="dot resident"></i>Résident</span>
+        <span><i class="dot carer"></i>Soignant</span>
+        <span><i class="dot op"></i>Opérateur</span>
+        <span>20 °C <i class="scale"></i> 40 °C</span>
+      </div>
+    </section>
+
+    <section class="regie" aria-label="Régie de simulation">
+      <div class="rg-title"><b>Régie</b><span>C'est vous qui déclenchez la météo et les crises</span></div>
+      <div class="rg-row">
+        <div class="rg-group">
+          <h3>Météo</h3>
+          <div class="seg tight" role="group" aria-label="Météo">
+            <button id="vig0" aria-pressed="false"><i class="vd"></i>Normale</button>
+            <button id="vig1" aria-pressed="true"><i class="vd v1"></i>Orange</button>
+            <button id="vig2" aria-pressed="false"><i class="vd v2"></i>Rouge</button>
+            <button id="vig3" aria-pressed="false"><i class="vd v3"></i>Extrême</button>
+          </div>
+          <p class="hint" id="vigHint">De 22 à 35 °C dans la journée</p>
+          <h3 class="gap">Scénario</h3>
+          <div class="scn">
+            <button class="btn primary" id="demo">Lancer la démo</button>
+            <span class="hint">3 jours, les 4 crises à la suite, jusqu'à 50 °C</span>
+          </div>
+        </div>
+        <div class="rg-group">
+          <h3>Crises</h3>
+          <div class="crises">
+            <button class="crisis" id="cSur" aria-pressed="false" title="La puissance disponible tombe à 36 kW. Si le bâtiment appelle plus pendant 30 minutes, il disjoncte."><b>Surcharge électrique</b><span>36 kW au lieu de 96</span></button>
+            <button class="crisis" id="cPanA" aria-pressed="false" title="Chaque pièce refuge a sa propre clim, indépendante. Ici, celle de la pièce A tombe en panne."><b>Panne clim refuge A</b><span>Sa clim s'arrête</span></button>
+            <button class="crisis" id="cNet" aria-pressed="false" title="Plus de prévision météo ni d'appel de la supervision. Le pilote continue avec les mesures du bâtiment."><b>Coupure Internet</b><span>Supervision injoignable</span></button>
+            <button class="crisis" id="cPanC" aria-pressed="false" disabled title="Disponible si les chambres sont climatisées (réglages)."><b>Panne clim centrale</b><span>Celle des chambres</span></button>
+          </div>
+        </div>
+        <div class="rg-group">
+          <h3>Réglages</h3>
+          <label class="range" for="thr">Seuil de mise à l'abri <output id="thrOut" for="thr">26 °C</output></label>
+          <input type="range" id="thr" min="25" max="29" step="1" value="26">
+          <p class="hint" id="thrHint">Fragiles 26 °C, autres 28 °C</p>
+          <label class="check" for="roomsAC" title="En France, 9 chambres d'EHPAD sur 10 ne sont pas climatisées. Cochez pour tester un EHPAD entièrement climatisé."><input type="checkbox" id="roomsAC"> Chambres climatisées</label>
+          <label class="check" for="acT3" title="Une clim standard se met en sécurité au-delà de 43 °C dehors. Décochez pour voir ce que cela donne à 50 °C."><input type="checkbox" id="acT3" checked> Clims tenant 52 °C dehors</label>
+          <label class="check" for="standby" title="Pendant un épisode de chaleur, une pièce refuge vide est maintenue sous 28 °C pour être prête en une demi-heure. Décoché : aucune clim dans une pièce vide."><input type="checkbox" id="standby"> Refuges vides tenus à 28 °C</label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="side" aria-label="Tablette du pilote de crise">
+    <div class="tablet">
+      <div class="screen">
+        <div class="statusbar"><span id="tbClock">08:00</span><span class="sb-r"><i class="lk" id="tbLk"></i><span id="tbLink">Supervision connectée</span><i class="batt"></i></span></div>
+        <div class="apphead">
+          <div><b>Pilote de crise</b><span>EHPAD type · 8 chambres · 2 pièces refuges</span></div>
+          <span class="vig v1" id="tbVig">Orange</span>
+        </div>
+        <div class="callbar" id="tbCall" hidden><i class="ph"></i><span id="tbCallTxt"></span></div>
+        <nav class="tabs" role="tablist" aria-label="Écrans de la tablette">
+          <button role="tab" aria-selected="true" data-tab="plan">Plan d'action<i class="badge" id="tbBadge" hidden>1</i></button>
+          <button role="tab" aria-selected="false" data-tab="bat">Bâtiment</button>
+          <button role="tab" aria-selected="false" data-tab="journal">Journal</button>
+          <button role="tab" aria-selected="false" data-tab="bilan">Bilan</button>
+        </nav>
+        <div class="panes">
+          <section class="pane" id="pane-plan" role="tabpanel">
+            <div class="mode"><span>Qui valide les plans ?</span>
+              <div class="seg" role="group" aria-label="Qui valide les plans">
+                <button id="mMe" aria-pressed="true">Moi</button>
+                <button id="mSim" aria-pressed="false">Un soignant simulé</button>
+              </div>
+            </div>
+            <div id="planList"></div>
+            <div class="card sit" id="situation"></div>
+            <h4>Ordre d'arbitrage</h4>
+            <ol class="prio-list"><li>Sécurité</li><li>Santé</li><li>Continuité</li><li>Confort</li><li>Énergie</li></ol>
+            <p class="small">Le pilote propose, un soignant valide chaque plan, la GTB exécute. Une clim ne tourne que dans une pièce occupée. Le système de sécurité incendie n'est jamais touché.</p>
+          </section>
+          <section class="pane" id="pane-bat" role="tabpanel" hidden>
+            <h4>Synoptique <small id="batWorld"></small></h4>
+            <div class="syn" id="syn"></div>
+            <p class="synleg" id="synLeg"></p>
+            <h4>Équipements</h4>
+            <dl class="eq" id="eq"></dl>
+            <div>
+              <div class="bar"><i id="pBar"></i></div>
+              <div class="barlab"><span id="pNow"></span><span id="pLim"></span></div>
+            </div>
+          </section>
+          <section class="pane" id="pane-journal" role="tabpanel" hidden>
+            <h4 id="logTitle">Journal du pilote</h4>
+            <ul id="log"></ul>
+          </section>
+          <section class="pane" id="pane-bilan" role="tabpanel" hidden>
+            <h4>Température subie par les résidents fragiles</h4>
+            <canvas id="chart"></canvas>
+            <table class="kpi">
+              <thead><tr><th>Depuis le début</th><th>Sans pilote</th><th>Avec pilote</th></tr></thead>
+              <tbody>
+                <tr><td>Maximum subi par un résident fragile</td><td class="num" id="kN1"></td><td class="num" id="kP1"></td></tr>
+                <tr><td>Heures-résident au-dessus du seuil</td><td class="num" id="kN2"></td><td class="num" id="kP2"></td></tr>
+                <tr><td>Maximum en pièce refuge occupée</td><td class="num" id="kN3"></td><td class="num" id="kP3"></td></tr>
+                <tr><td>Coupures de courant</td><td class="num" id="kN4"></td><td class="num" id="kP4"></td></tr>
+                <tr><td>Énergie de climatisation</td><td class="num" id="kN5"></td><td class="num" id="kP5"></td></tr>
+                <tr><td>Gestes techniques des soignants</td><td class="num" id="kN6"></td><td class="num" id="kP6"></td></tr>
+                <tr><td>Alertes reçues par les soignants</td><td class="num" id="kN7">–</td><td class="num" id="kP7"></td></tr>
+                <tr><td>Transferts de résidents</td><td class="num" id="kN8"></td><td class="num" id="kP8"></td></tr>
+              </tbody>
+            </table>
+            <h4>Critères de la note de cadrage <small>monde avec pilote</small></h4>
+            <ul class="crit" id="crit"></ul>
+            <p class="note">Modèle thermique simplifié, valeurs illustratives. Seuils à valider par un médecin coordonnateur. Sans pilote, les soignants appliquent le même protocole à la main, à chaque ronde, toutes les 2 heures.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* Moteur de simulation : aucun accès au DOM, testable seul. */
+var SIM = (function () {
+  'use strict';
+  var NZ = 10, ZA = 8, ZB = 9;            // 0-3 chambres nord, 4-7 chambres sud, 8 refuge A, 9 refuge B
+  var FRAGILE = [1, 3, 4, 6];
+  var CFG = { S: 26, roomsAC: false, acMax: 52, standby: false };    // seuil de mise à l'abri (fragiles), chambres climatisées ou non, température extérieure limite des clims
+  var NORMAL_KW = 96, LIMITED_KW = 36, REF_SET = 25, DELAY_NET = 10, DELAY_OFF = 20;
+  // Clim centrale des chambres : dimensionnée comme un bâtiment courant, elle tient 25 °C jusqu'à 35 °C dehors (10 °C d'écart), pas au-delà.
+  // Clim d'une pièce refuge : surdimensionnée exprès, elle tient 25 °C jusqu'à 50 °C dehors (25 °C d'écart).
+  var CENTRAL_KW = 30, CENTRAL_COOL = 0.02, REF_COOL = 0.09;
+  var PROFILE = [{ mean: 18.5, amp: 5 }, { mean: 28.5, amp: 6.5 }, { mean: 32.5, amp: 7.5 }, { mean: 40, amp: 10 }]; // normale, orange (35 °C), rouge (40 °C), extrême (50 °C)
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fr(v) { return v.toFixed(1).replace('.', ','); }
+  function sm(a, b, x) { var k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }
+  function zname(z) { return z === ZA ? 'A' : 'B'; }
+  function lc(x) { return x.charAt(0).toLowerCase() + x.slice(1); }
+
+  function env(t, lvl) {
+    var i = Math.min(PROFILE.length - 2, Math.floor(lvl)), f = lvl - i;
+    var mean = PROFILE[i].mean + (PROFILE[i + 1].mean - PROFILE[i].mean) * f;
+    var amp = PROFILE[i].amp + (PROFILE[i + 1].amp - PROFILE[i].amp) * f;
+    var h = (t / 60) % 24;
+    return { h: h, Text: mean + amp * Math.cos((h - 16) / 24 * 2 * Math.PI), S: (h > 6 && h < 20) ? Math.sin((h - 6) / 14 * Math.PI) : 0, L: sm(5.4, 7, h) * (1 - sm(20, 21.6, h)) };   // S : soleil direct, L : lumière du jour, crépuscule compris
+  }
+
+  function world(pilot, T0) {
+    var w = {
+      pilot: pilot, T: [], u: [], res: [], carers: [], stores: false, vent: false, acRef: [false, false], roomAc: [],
+      shed: false, cap: 1, where: { F: 'home', O: 'home' }, since: { F: -1e9, O: -1e9 }, stay: { F: 0, O: 0 },
+      blackoutUntil: -1, overSince: null, trips: 0, peak: 0, power: 0, limit: NORMAL_KW, powered: true, energy: 0, acEnergy: 0,
+      alerts: 0, gestes: 0, expo: 0, maxFragile: 0, fragNow: 0, maxRef: 0, refHours: 0, transfers: 0, offline: 0,
+      log: [], plans: [], pid: 0, manual: false, ep: false, lastHot: -1e9, seen: {}, passif: false, calling: false,
+      moving: false, knownA: false, centralOff: false, day: -1, slope: [], darkMin: 0, acStop: false, refSet: [REF_SET, REF_SET]
+    };
+    for (var z = 0; z < NZ; z++) { w.T.push(T0 == null ? 24 : T0); w.u.push(0); w.slope.push(0); if (z < 8) w.roomAc.push(true); }
+    for (var i = 0; i < 8; i++) w.res.push({ id: i, home: i, zone: i, fragile: FRAGILE.indexOf(i) >= 0, mv: null });
+    for (i = 0; i < 2; i++) w.carers.push({ id: i, place: { base: i }, freeAt: 0, segs: [], away: false });
+    return w;
+  }
+  function log(w, t, who, msg) { w.log.push({ t: t, who: who, msg: msg }); if (w.log.length > 300) w.log.shift(); }
+  function seen(w, t, key, on, who, msgOn, msgOff) {
+    if (on && !w.seen[key]) { w.seen[key] = true; log(w, t, who, msgOn); }
+    else if (!on && w.seen[key]) { w.seen[key] = false; if (msgOff) log(w, t, who, msgOff); }
+  }
+  function grp(w, g) { return w.res.filter(function (r) { return g === 'F' ? r.fragile : !r.fragile; }); }
+  function thrG(g) { return g === 'F' ? CFG.S : CFG.S + 2; }
+  function thr(r) { return r.fragile ? CFG.S : CFG.S + 2; }
+  function hottest(w, g) { var b = { z: -1, T: -99 }; grp(w, g).forEach(function (r) { if (w.T[r.home] > b.T) b = { z: r.home, T: w.T[r.home] }; }); return b; }
+  function coldest(w, g) { var b = { z: -1, T: 99 }; grp(w, g).forEach(function (r) { if (w.T[r.home] < b.T) b = { z: r.home, T: w.T[r.home] }; }); return b; }
+  function soon(w, g) {   // chambre du groupe qui atteindra la température la plus haute dans l'heure, d'après la pente mesurée
+    var b = { z: -1, T: -99, pred: -99 };
+    grp(w, g).forEach(function (r) { var p = w.T[r.home] + 60 * w.slope[r.home]; if (p > b.pred) b = { z: r.home, T: w.T[r.home], pred: p }; });
+    return b;
+  }
+  function roomAvg(w) { var s = 0; for (var z = 0; z < 8; z++) s += w.T[z]; return s / 8; }
+  function gname(g, n) { return g === 'F' ? n + ' résidents fragiles' : n + ' autres résidents'; }
+  function arrived(w, list, zoneOf) { return list.every(function (r) { return !r.mv && r.zone === zoneOf(r); }); }
+  function baseKw(h) { return (h >= 7 && h < 21) ? 15 : 9; }
+
+  /* Transferts : chaque résident est accompagné par un soignant, les fragiles d'abord. */
+  function transfer(w, t, list, to) {
+    list.slice().sort(function (a, b) { return (b.fragile ? 1 : 0) - (a.fragile ? 1 : 0) || a.id - b.id; }).forEach(function (r) {
+      var dest = typeof to === 'function' ? to(r) : to;
+      if (r.mv || r.zone === dest) return;
+      var c = w.carers[0].freeAt <= w.carers[1].freeAt ? w.carers[0] : w.carers[1];
+      var start = Math.max(t, c.freeAt), go = start + 2, dur = r.fragile ? 6 : 4;
+      c.segs.push({ t0: start, t1: go, from: c.place, to: { z: r.zone }, r: -1 });
+      c.segs.push({ t0: go, t1: go + dur, from: { z: r.zone }, to: { z: dest }, r: r.id });
+      c.place = { z: dest }; c.freeAt = go + dur; c.away = true;
+      r.mv = { from: r.zone, to: dest, t0: go, t1: go + dur, c: c.id };
+      w.transfers++;
+    });
+  }
+  function housekeeping(w, t) {
+    w.res.forEach(function (r) { if (r.mv && t >= r.mv.t1) { r.zone = r.mv.to; r.mv = null; } });
+    w.carers.forEach(function (c) {
+      if (c.away && t >= c.freeAt + 2) {
+        c.segs.push({ t0: t, t1: t + 3, from: c.place, to: { base: c.id }, r: -1 });
+        c.place = { base: c.id }; c.freeAt = t + 3; c.away = false;
+      }
+      while (c.segs.length > 1 && c.segs[0].t1 < t - 1) c.segs.shift();
+    });
+    w.moving = w.res.some(function (r) { return r.mv; });
+  }
+  function expected(w, zone) {   // quelqu'un est dans la pièce refuge, ou doit y aller
+    var n = zname(zone);
+    return w.where.F === n || w.where.O === n || w.res.some(function (r) { return r.zone === zone || (r.mv && r.mv.to === zone); });
+  }
+  function backThr(g, ep, ac) { var Sg = thrG(g); return ac ? Sg - 0.5 : (ep ? Math.min(Sg - 2, 25) : Sg - 1); }  // température de chambre sous laquelle on rentre
+  function holdsByAC(w, e, cr) { return CFG.roomsAC && !cr.panneCentrale && w.cap > 0.9 && !w.centralOff && e.Text < 35 && !w.acStop; }
+
+  /* ---------- Monde AVEC pilote ---------- */
+  function has(w, kind, g) {
+    return w.plans.some(function (p) { return p.kind === kind && (p.status === 'proposed' || p.status === 'active') && (!g || p.gs.indexOf(g) >= 0); });
+  }
+  function addPlan(w, t, cr, p) {
+    p.id = ++w.pid; p.status = 'proposed'; p.at = t; p.clicked = false; p.reminded = false; p.gs = p.gs || [];
+    p.actions.forEach(function (a) { a.state = 'wait'; });
+    w.plans.push(p); if (w.plans.length > 60) w.plans.shift();
+    w.alerts++; if (!cr.internet) w.offline++;
+    log(w, t, 'Pilote', 'Plan proposé : ' + lc(p.title) + '. ' + p.why);
+    if (cr.internet) log(w, t, 'Supervision', 'Alerte reçue. Appel à l\'EHPAD pour faire valider le plan.');
+    else log(w, t, 'Tablette', 'Supervision injoignable : alarme sonore locale.');
+  }
+  function destZone(g, cr) { return (g === 'F' && !cr.panneA) ? ZA : ZB; }
+  function finish(w, p, t, msg) { p.status = 'done'; p.dAt = t; p.actions.forEach(function (a) { a.state = 'done'; }); if (msg) log(w, t, 'Soignants', msg); }
+
+  function ctrlPilot(w, e, cr, t, limit) {
+    var S = CFG.S, h = e.h, net = cr.internet;
+    seen(w, t, 'net', !net, 'Réseau', 'Internet coupé. Le pilote continue en local, avec les seules mesures du bâtiment.', 'Internet rétabli. La supervision reçoit de nouveau les alertes.');
+    seen(w, t, 'pA', cr.panneA, 'Pilote', 'Défaut de la clim de la pièce refuge A. Technicien d\'astreinte prévenu.', 'Clim de la pièce refuge A réparée.');
+    seen(w, t, 'stop', w.acStop, 'Pilote', 'Plus de ' + CFG.acMax + ' °C dehors : les clims se mettent en sécurité. Direction et astreinte prévenues.', 'Moins de ' + CFG.acMax + ' °C dehors : les clims redémarrent.');
+    seen(w, t, 'pC', CFG.roomsAC && cr.panneCentrale, 'Pilote', 'Défaut de la clim centrale des chambres. Technicien d\'astreinte prévenu.', 'Clim centrale réparée.');
+
+    // épisode de chaleur : prévision si Internet, sinon mesure de la sonde extérieure
+    if (e.Text > 31) w.lastHot = t;
+    var forecast = net ? cr.vig : 0;
+    var ep = net ? (forecast >= 1 || e.Text > 31) : (t - w.lastHot < 1440);
+    w.ep = ep;
+    if (!ep && w.passif && w.where.F === 'home' && w.where.O === 'home' && !w.moving) { w.passif = false; log(w, t, 'Pilote', 'Fin de l\'épisode de chaleur. Stores et ouvrants reviennent en mode normal.'); }
+    if (ep && !w.passif && !has(w, 'passif')) addPlan(w, t, cr, {
+      kind: 'passif', prio: 'Confort', title: 'Mesures passives contre la chaleur',
+      why: forecast >= 1 ? 'Vigilance ' + (forecast >= 2 ? 'rouge' : 'orange') + ' annoncée par Météo-France.' : 'Plus de 31 °C mesurés à la sonde extérieure.',
+      actions: [{ who: 'GTB', text: 'Fermer les stores le jour' }, { who: 'GTB', text: 'Ouvrir les ouvrants dès que l\'air extérieur est plus frais que l\'intérieur' }]
+    });
+
+    var need = limit < NORMAL_KW;
+    if (need && !w.shed && !has(w, 'delest')) {
+      var acts = [{ who: 'GTB', text: 'Différer la buanderie et l\'eau chaude' }];
+      if (CFG.roomsAC) acts.push({ who: 'GTB', text: 'Limiter la clim des chambres à la puissance restante' });
+      acts.push({ who: 'GTB', text: 'Maintenir la clim des pièces refuges' });
+      addPlan(w, t, cr, { kind: 'delest', prio: 'Continuité', title: 'Délestage électrique', why: 'Puissance disponible limitée à ' + limit + ' kW.',
+        arb: 'Arbitrage : la santé passe avant le confort. La clim des pièces refuges n\'est jamais délestée.', actions: acts });
+    }
+    if (!need && w.shed) { w.shed = false; log(w, t, 'Pilote', 'Puissance revenue à la normale. Fin du délestage.'); }
+
+    // pièce refuge A en défaut : on regroupe en B
+    if (cr.panneA && !has(w, 'regroup')) {
+      var inA = w.res.filter(function (r) { return (r.zone === ZA && !r.mv) || (r.mv && r.mv.to === ZA); });
+      if (inA.length) addPlan(w, t, cr, {
+        kind: 'regroup', prio: 'Santé', title: 'Regroupement en pièce refuge B', why: 'La clim de la pièce refuge A est en défaut.',
+        rids: inA.map(function (r) { return r.id; }), gs: ['F', 'O'].filter(function (g) { return w.where[g] === 'A'; }),
+        actions: [{ who: 'GTB', text: 'Démarrer la clim de la pièce refuge B, consigne ' + REF_SET + ' °C' },
+          { who: 'Soignants', text: 'Conduire les ' + inA.length + ' résidents de la pièce A vers la pièce B', move: true }]
+      });
+    }
+
+    // mise à l'abri : seuil approché, ou séjour quotidien de 3 h en épisode de chaleur
+    var gs = [];
+    ['F', 'O'].forEach(function (g) {
+      if (w.where[g] !== 'home' || has(w, 'abri', g) || has(w, 'retour', g)) return;
+      var hot = hottest(w, g), nx = soon(w, g), Sg = thrG(g);
+      if (hot.T >= Sg - 0.2) gs.push({ g: g, why: 'Chambre ' + (hot.z + 1) + ' à ' + fr(hot.T) + ' °C : seuil de ' + Sg + ' °C atteint.' });
+      else if (nx.pred >= Sg && nx.T >= Sg - 1.5) gs.push({ g: g, why: 'Chambre ' + (nx.z + 1) + ' à ' + fr(nx.T) + ' °C : le seuil de ' + Sg + ' °C sera atteint dans moins d\'une heure.' });
+      else if (ep && h >= 14 && h < 19 && w.stay[g] < 180 && hot.T > 26) gs.push({ g: g, why: 'Épisode de chaleur : au moins 3 h par jour en pièce rafraîchie.' });
+    });
+    if (gs.length === 1 && ep) {  // l'autre groupe est proche de son seuil : une seule alerte au lieu de deux
+      var o = gs[0].g === 'F' ? 'O' : 'F';
+      var no = soon(w, o);
+      if (w.where[o] === 'home' && !has(w, 'abri', o) && !has(w, 'retour', o) && no.T + 100 * w.slope[no.z] >= thrG(o) && no.T >= thrG(o) - 2) gs.push({ g: o, why: '' });
+    }
+    if (gs.length) {
+      var a2 = [], parts = [];
+      gs.forEach(function (x) {
+        var d = destZone(x.g, cr), n = grp(w, x.g).length;
+        parts.push({ g: x.g, dest: d, started: false });
+        if (!a2.some(function (a) { return a.ac === d; })) a2.push({ who: 'GTB', text: 'Démarrer la clim de la pièce refuge ' + zname(d) + ', consigne ' + REF_SET + ' °C', ac: d });
+        a2.push({ who: 'Soignants', text: 'Conduire les ' + gname(x.g, n) + ' en pièce refuge ' + zname(d) + ', dès qu\'elle est fraîche', move: true, g: x.g });
+      });
+      if (CFG.roomsAC) a2.push({ who: 'GTB', text: 'Arrêter la clim des chambres vides' });
+      addPlan(w, t, cr, {
+        kind: 'abri', prio: 'Santé', gs: gs.map(function (x) { return x.g; }), parts: parts, why: gs[0].why,
+        title: gs.length === 2 ? 'Mise à l\'abri de tous les résidents' : (gs[0].g === 'F' ? 'Mise à l\'abri des résidents fragiles' : 'Mise à l\'abri des autres résidents'),
+        actions: a2
+      });
+    }
+
+    // retour en chambre
+    var rs = [];
+    ['F', 'O'].forEach(function (g) {
+      if (w.where[g] === 'home' || has(w, 'retour', g) || has(w, 'abri', g) || has(w, 'regroup')) return;
+      var hot = hottest(w, g);
+      if (h >= 7 && h < 21.5 && t - w.since[g] >= 180 && hot.T < backThr(g, ep, holdsByAC(w, e, cr))) rs.push(g);
+    });
+    if (rs.length) {
+      var a3 = [], zones = [];
+      rs.forEach(function (g) {
+        a3.push({ who: 'Soignants', text: 'Raccompagner les ' + gname(g, grp(w, g).length) + ' dans leur chambre', move: true, g: g });
+        var zn = w.where[g]; if (zones.indexOf(zn) < 0) zones.push(zn);
+      });
+      a3.push({ who: 'GTB', text: 'Arrêter la clim des pièces refuges vides' });
+      addPlan(w, t, cr, {
+        kind: 'retour', prio: 'Confort', gs: rs, why: 'Chambres revenues à ' + fr(Math.max.apply(null, rs.map(function (g) { return hottest(w, g).T; }))) + ' °C au plus.',
+        title: rs.length === 2 ? 'Retour en chambre de tous les résidents' : (rs[0] === 'F' ? 'Retour en chambre des résidents fragiles' : 'Retour en chambre des autres résidents'),
+        actions: a3
+      });
+    }
+
+    // validation et exécution des plans
+    w.plans.forEach(function (p) {
+      if (p.status === 'proposed') {
+        var stale = (p.kind === 'passif' && !ep) || (p.kind === 'delest' && !need) || (p.kind === 'regroup' && !cr.panneA) ||
+          (p.kind === 'retour' && p.gs.some(function (g) { return hottest(w, g).T >= thrG(g) - 0.5; }));
+        if (stale) { p.status = 'cancelled'; log(w, t, 'Pilote', 'Plan retiré : ' + lc(p.title) + ' (la situation a changé).'); return; }
+        var ok = w.manual ? p.clicked : t - p.at >= (net ? DELAY_NET : DELAY_OFF);
+        if (w.manual && !p.clicked && net && !p.reminded && t - p.at >= 30) { p.reminded = true; log(w, t, 'Supervision', 'Toujours pas de validation après 30 min : rappel téléphonique.'); }
+        if (!ok) return;
+        p.status = 'active'; p.vAt = t;
+        log(w, t, 'Soignants', 'Plan validé sur la tablette : ' + lc(p.title) + '.');
+        p.actions.forEach(function (a) { a.state = a.move ? 'run' : 'done'; });
+        if (p.kind === 'passif') { w.passif = true; finish(w, p, t); }
+        else if (p.kind === 'delest') { w.shed = true; finish(w, p, t); }
+        else if (p.kind === 'abri') p.parts.forEach(function (pt) { pt.dest = destZone(pt.g, cr); w.where[pt.g] = zname(pt.dest); w.since[pt.g] = t; });
+        else if (p.kind === 'retour') { p.gs.forEach(function (g) { w.where[g] = 'home'; transfer(w, t, grp(w, g), function (r) { return r.home; }); }); }
+        else if (p.kind === 'regroup') {
+          p.gs.forEach(function (g) { w.where[g] = 'B'; });
+          transfer(w, t, w.res.filter(function (r) { return p.rids.indexOf(r.id) >= 0; }), ZB);
+        }
+      } else if (p.status === 'active') {
+        if (p.kind === 'abri') {
+          p.parts.forEach(function (pt) {
+            if (pt.started) return;
+            if (pt.dest === ZA && cr.panneA) { pt.dest = ZB; w.where[pt.g] = 'B'; log(w, t, 'Pilote', 'Pièce refuge A indisponible : destination changée pour la pièce B.'); }
+            // on n'emmène un résident que vers une pièce fraîche, ou au moins plus fraîche que sa chambre
+            var hotR = hottest(w, pt.g).T;
+            if (w.T[pt.dest] <= 26.2 || (w.T[pt.dest] <= hotR - 0.5 && (hotR >= thrG(pt.g) || t - p.vAt >= 90))) { pt.started = true; transfer(w, t, grp(w, pt.g), pt.dest); }
+          });
+          p.actions.forEach(function (a) {
+            if (!a.move) return;
+            var pt = p.parts.filter(function (x) { return x.g === a.g; })[0], l = grp(w, a.g);
+            a.of = l.length; a.n = l.filter(function (r) { return !r.mv && r.zone === pt.dest; }).length; a.wait = !pt.started; a.state = a.n === a.of ? 'done' : 'run';
+          });
+          if (p.parts.every(function (pt) { return pt.started && arrived(w, grp(w, pt.g), function () { return pt.dest; }); }))
+            finish(w, p, t, 'Transfert terminé : ' + p.parts.map(function (pt) { return gname(pt.g, grp(w, pt.g).length) + ' en pièce ' + zname(pt.dest); }).join(', ') + '.');
+        } else if (p.kind === 'retour') {
+          p.actions.forEach(function (a) {
+            if (!a.move) return; var l = grp(w, a.g);
+            a.of = l.length; a.n = l.filter(function (r) { return !r.mv && r.zone === r.home; }).length; a.state = a.n === a.of ? 'done' : 'run';
+          });
+          if (p.gs.every(function (g) { return arrived(w, grp(w, g), function (r) { return r.home; }); })) finish(w, p, t, 'Transfert terminé : résidents de retour en chambre.');
+        } else if (p.kind === 'regroup') {
+          var lr = w.res.filter(function (r) { return p.rids.indexOf(r.id) >= 0; });
+          p.actions.forEach(function (a) { if (a.move) { a.of = lr.length; a.n = lr.filter(function (r) { return !r.mv && r.zone === ZB; }).length; } });
+          if (arrived(w, lr, function () { return ZB; })) finish(w, p, t, 'Transfert terminé : résidents regroupés en pièce B.');
+        }
+      }
+    });
+    w.calling = net && w.plans.some(function (p) { return p.status === 'proposed'; });
+
+    // actions automatiques, à l'intérieur des plans validés
+    w.stores = w.passif && e.S > 0.05;
+    w.vent = w.passif && e.Text < roomAvg(w) - 0.5;
+    for (var k = 0; k < 2; k++) {   // une pièce refuge vide n'est pas climatisée ; en option, elle est tenue en veille à 28 °C pendant un épisode de chaleur
+      var use = expected(w, ZA + k);
+      w.acRef[k] = use || (CFG.standby && ep); w.refSet[k] = use ? REF_SET : 28;
+    }
+    var refKw = (w.acRef[0] ? 5 : 0) + (w.acRef[1] ? 5 : 0);
+    w.cap = w.shed ? clamp((limit * 0.92 - baseKw(h) - refKw) / CENTRAL_KW, 0, 1) : 1;
+    if (CFG.roomsAC) w.res.forEach(function (r) {
+      var g = r.fragile ? 'F' : 'O', here = r.zone === r.home || (r.mv && r.mv.to === r.home);
+      var pre = w.where[g] !== 'home' && h >= 7 && h < 21.5 && e.Text < 35 && !cr.panneCentrale && !w.shed;
+      w.roomAc[r.home] = here || pre;   // on ne climatise pas une chambre vide, sauf pour préparer le retour
+    });
+  }
+
+  /* ---------- Monde SANS pilote : le même protocole, appliqué à la main, à chaque ronde (toutes les 2 h) ---------- */
+  function ctrlBase(w, e, cr, t, limit) {
+    if (t % 120 !== 0) return;
+    var h = Math.round(e.h) % 24, can = cr.vig >= 1, R = 'Ronde de ' + h + ' h : ';
+    var st = can && h >= 10 && h < 20;
+    if (st !== w.stores) { w.stores = st; w.gestes++; log(w, t, 'Soignants', R + (st ? 'stores fermés à la main.' : 'stores rouverts.')); }
+    var ve = can && (h >= 22 || h < 8);
+    if (ve !== w.vent) { w.vent = ve; w.gestes++; log(w, t, 'Soignants', R + (ve ? 'fenêtres des chambres ouvertes pour la nuit.' : 'fenêtres refermées.')); }
+    if (limit < NORMAL_KW) {
+      if (w.trips >= 2 && !w.shed) { w.shed = true; w.gestes++; log(w, t, 'Soignants', R + 'après ' + w.trips + ' disjonctions, la buanderie est coupée à la main.'); }
+      if (CFG.roomsAC && w.trips >= 4 && !w.centralOff) { w.centralOff = true; w.gestes++; log(w, t, 'Soignants', R + 'les disjonctions continuent, la clim des chambres est arrêtée à la main.'); }
+    } else {
+      if (w.shed) { w.shed = false; w.gestes++; log(w, t, 'Soignants', R + 'buanderie remise en marche.'); }
+      if (w.centralOff) { w.centralOff = false; w.gestes++; }
+    }
+    seen(w, t, 'stop', w.acStop, 'Soignants', R + 'les clims ne soufflent plus, il fait trop chaud dehors pour elles.', null);
+    if (!cr.panneA) w.knownA = false;
+    else if (!w.knownA && (w.acRef[0] || expected(w, ZA))) {
+      w.knownA = true;
+      var inA = w.res.filter(function (r) { return r.zone === ZA || (r.mv && r.mv.to === ZA); });
+      ['F', 'O'].forEach(function (g) { if (w.where[g] === 'A') w.where[g] = 'B'; });
+      if (inA.length) { transfer(w, t, inA.filter(function (r) { return !r.mv; }), ZB); log(w, t, 'Soignants', R + 'la clim de la pièce refuge A ne souffle plus (' + fr(w.T[ZA]) + ' °C). Résidents conduits en pièce B.'); }
+    }
+    ['F', 'O'].forEach(function (g) {
+      var hot = hottest(w, g), Sg = thrG(g), list = grp(w, g);
+      if (w.where[g] === 'home') {
+        if (list.some(function (r) { return r.mv; })) return;
+        var why = hot.T >= Sg ? 'chambre ' + (hot.z + 1) + ' à ' + fr(hot.T) + ' °C' : (can && h >= 14 && h < 19 && w.stay[g] < 180 && hot.T > 26 ? 'séjour quotidien de 3 h' : null);
+        if (!why) return;
+        var d = (g === 'F' && !w.knownA) ? ZA : ZB;
+        w.where[g] = zname(d); w.since[g] = t; transfer(w, t, list, d);
+        log(w, t, 'Soignants', R + why + '. ' + (g === 'F' ? 'Résidents fragiles' : 'Autres résidents') + ' conduits en pièce refuge ' + zname(d) + '.');
+      } else {
+        var back = backThr(g, can, holdsByAC(w, e, cr));
+        var zoneNow = w.where[g] === 'A' ? ZA : ZB;
+        if (!arrived(w, list, function () { return zoneNow; })) return;
+        if (h >= 7 && h < 21.5 && t - w.since[g] >= 180 && hot.T < back) {
+          w.where[g] = 'home'; transfer(w, t, list, function (r) { return r.home; });
+          log(w, t, 'Soignants', R + 'chambres à ' + fr(hot.T) + ' °C au plus. ' + (g === 'F' ? 'Résidents fragiles' : 'Autres résidents') + ' raccompagnés en chambre.');
+        }
+      }
+    });
+    for (var i = 0; i < 2; i++) {   // clim des pièces refuges : allumée et éteinte à la main
+      var on = (expected(w, ZA + i) || (can && h >= 10 && h < 20)) && !(i === 0 && w.knownA);   // on ne rallume pas une clim que l'on sait en panne
+      if (on !== w.acRef[i]) { w.acRef[i] = on; w.gestes++; log(w, t, 'Soignants', R + 'clim de la pièce refuge ' + zname(ZA + i) + (on ? ' allumée.' : ' éteinte.')); }
+    }
+    w.cap = w.centralOff ? 0 : 1;
+    for (var z = 0; z < 8; z++) w.roomAc[z] = true;   // tout est climatisé, occupé ou non
+  }
+
+  /* ---------- Un pas d'une minute ---------- */
+  function step(w, e, cr, t) {
+    var limit = cr.surcharge ? LIMITED_KW : NORMAL_KW, h = e.h, z;
+    var day = Math.floor(t / 1440); if (day !== w.day) { w.day = day; w.stay.F = 0; w.stay.O = 0; }
+    w.acStop = e.Text > CFG.acMax;   // au-delà de leur limite, les clims se mettent en sécurité
+    housekeeping(w, t);
+    if (w.pilot) ctrlPilot(w, e, cr, t, limit); else ctrlBase(w, e, cr, t, limit);
+    var powered = t >= w.blackoutUntil, centralOK = CFG.roomsAC && powered && !cr.panneCentrale && !w.acStop;
+    if (!powered) { w.overSince = null; w.darkMin++; }
+    var occ = []; for (z = 0; z < NZ; z++) occ.push(0);
+    w.res.forEach(function (r) { occ[r.zone]++; });
+    var uRooms = 0;
+    for (z = 0; z < NZ; z++) {
+      var room = z < 8, T = w.T[z], u;
+      if (room) u = (centralOK && w.roomAc[z]) ? Math.min(clamp((T - (REF_SET - 0.4)) / 0.4, 0, 1), w.cap) : 0;
+      else u = (powered && !w.acStop && w.acRef[z - 8] && !(z === ZA && cr.panneA)) ? clamp((T - (w.refSet[z - 8] - 0.4)) / 0.4, 0, 1) : 0;
+      var sol = (z < 4 ? 0.003 : z < 8 ? 0.008 : z === ZA ? 0.003 : 0.007) * e.S * (w.stores ? 0.3 : 1);
+      var dT = (e.Text - T) / (room ? 600 : 700) + sol + occ[z] * (room ? 0.0015 : 0.0008) - u * (room ? CENTRAL_COOL : REF_COOL);
+      if (w.vent && room) dT += (e.Text - T) / 150;
+      w.T[z] = T + dT; w.u[z] = u; w.slope[z] = 0.92 * w.slope[z] + 0.08 * dT; if (room) uRooms += u;
+    }
+    var nonEss = (h >= 7 && h < 20 && !w.shed) ? 25 : 0;
+    var power = powered ? baseKw(h) + nonEss + CENTRAL_KW * uRooms / 8 + 5 * w.u[ZA] + 5 * w.u[ZB] : 0;
+    w.power = power; w.limit = limit; w.powered = powered; w.nonEss = nonEss > 0; w.energy += power / 60; w.peak = Math.max(w.peak, power);
+    if (powered) w.acEnergy += (CENTRAL_KW * uRooms / 8 + 5 * w.u[ZA] + 5 * w.u[ZB]) / 60;
+    if (powered) {
+      if (power > limit) {
+        if (w.overSince === null) w.overSince = t;
+        if (t - w.overSince >= 30) {
+          w.blackoutUntil = t + 45; w.trips++; w.overSince = null;
+          log(w, t, 'Électricité', 'Disjonction : ' + Math.round(power) + ' kW appelés pour ' + limit + ' kW disponibles. Tout est coupé 45 min, clim des pièces refuges comprise.');
+        }
+      } else w.overSince = null;
+    }
+    var fn = -99;
+    w.res.forEach(function (r) {
+      var Tz = w.T[r.zone];
+      if (Tz > thr(r) + 0.05) w.expo += 1 / 60;
+      if (r.zone >= ZA) { w.refHours += 1 / 60; w.maxRef = Math.max(w.maxRef, Tz); }
+      if (r.fragile) fn = Math.max(fn, Tz);
+    });
+    ['F', 'O'].forEach(function (g) { if (w.where[g] !== 'home') w.stay[g]++; });
+    w.fragNow = fn; w.maxFragile = Math.max(w.maxFragile, fn);
+  }
+
+  function nextLvl(lvl, target) { return lvl + clamp(target - lvl, -1 / 90, 1 / 360); }   // la chaleur s'installe en 6 h, un orage la chasse en 1 h 30
+  function validate(w, id) { w.plans.forEach(function (p) { if (p.id === id && p.status === 'proposed') p.clicked = true; }); }
+
+  return { CFG: CFG, env: env, world: world, step: step, validate: validate, nextLvl: nextLvl, grp: grp, DELAY_NET: DELAY_NET, DELAY_OFF: DELAY_OFF, thr: thr, thrG: thrG, ZA: ZA, ZB: ZB, NORMAL_KW: NORMAL_KW, LIMITED_KW: LIMITED_KW, REF_SET: REF_SET };
+})();
+if (typeof module !== 'undefined') module.exports = SIM;
+</script>
+<script>
+/* Scène 3D : deux maquettes, l'EHPAD et le centre de supervision, reliées par la liaison de données et le téléphone. */
+var SCENE = (function () {
+  'use strict';
+  var T = window.THREE;
+  var STOPS = [[20, 0x4f9bd9], [24, 0x7cc4b0], [26, 0xbcd77a], [28, 0xf2c14e], [30, 0xee8434], [33, 0xc8312b], [40, 0x7a1526]];
+  var FR = [1, 3, 4, 6], OT = [0, 2, 5, 7];
+  var SUP = { x: 29, z: -27 };
+  var VIEWS = {
+    all: { p: [5.2, 44.5, 37.5], t: [4.7, 0, -7] },
+    ehpad: { p: [0, 37, 31], t: [0, 0, -0.5] },
+    refuges: { p: [11, 21, 17], t: [10.5, 0, 0] },
+    sup: { p: [27, 14, -8], t: [29, 0, -27] }
+  };
+
+  function init(host, labHost) {
+    if (!T) return null;
+    var renderer;
+    try { renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); } catch (err) { return null; }
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.outputEncoding = T.sRGBEncoding;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.setClearColor(0x000000, 0);
+    host.appendChild(renderer.domElement);
+    var scene = new T.Scene();
+    var cam = new T.PerspectiveCamera(34, 1, 1, 600);
+    var V0 = host.clientWidth < 620 ? VIEWS.ehpad : VIEWS.all;   // sur téléphone, on ouvre sur l'EHPAD seul
+    cam.position.set(V0.p[0], V0.p[1], V0.p[2]);
+    var ctl = null, target = new T.Vector3(V0.t[0], V0.t[1], V0.t[2]);
+    if (T.OrbitControls) {
+      ctl = new T.OrbitControls(cam, renderer.domElement); ctl.target.copy(target);
+      ctl.maxPolarAngle = 1.42; ctl.minDistance = 12; ctl.maxDistance = 150; ctl.enableDamping = true; ctl.dampingFactor = 0.12;
+    }
+    cam.lookAt(target);
+
+    /* ---------- outils ---------- */
+    function C(hex) { return new T.Color(hex).convertSRGBToLinear(); }
+    var cache = {};
+    function M(hex) { if (!cache[hex]) cache[hex] = new T.MeshLambertMaterial({ color: C(hex) }); return cache[hex]; }
+    function own(hex) { return new T.MeshLambertMaterial({ color: C(hex) }); }
+    function glow(hex, op) { return new T.MeshBasicMaterial({ color: C(hex), transparent: op != null, opacity: op == null ? 1 : op }); }
+    function add(p, geo, m, x, y, z, sh) { var o = new T.Mesh(geo, m); o.position.set(x, y, z); if (sh !== false) { o.castShadow = true; } p.add(o); return o; }
+    function box(p, w, h, d, m, x, y, z, sh) { return add(p, new T.BoxGeometry(w, h, d), m, x, y, z, sh); }
+    function cyl(p, r1, r2, h, n, m, x, y, z, sh) { return add(p, new T.CylinderGeometry(r1, r2, h, n), m, x, y, z, sh); }
+    function sph(p, r, m, x, y, z, sh) { return add(p, new T.SphereGeometry(r, 14, 10), m, x, y, z, sh); }
+    function tcol(temp, out) {
+      if (temp <= STOPS[0][0]) return out.setHex(STOPS[0][1]);
+      for (var i = 1; i < STOPS.length; i++) if (temp <= STOPS[i][0]) { ca.setHex(STOPS[i - 1][1]); cb.setHex(STOPS[i][1]); return out.copy(ca).lerp(cb, (temp - STOPS[i - 1][0]) / (STOPS[i][0] - STOPS[i - 1][0])); }
+      return out.setHex(STOPS[STOPS.length - 1][1]);
+    }
+    var ca = new T.Color(), cb = new T.Color(), tmp = new T.Vector3();
+
+    /* ---------- lumière ---------- */
+    var hemi = new T.HemisphereLight(0xffffff, 0x9aa4b0, 0.45); scene.add(hemi);
+    var sunL = new T.DirectionalLight(0xffffff, 1); sunL.castShadow = true;
+    sunL.shadow.mapSize.set(2048, 2048); sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.03;
+    var sc = sunL.shadow.camera; sc.left = -45; sc.right = 60; sc.top = 45; sc.bottom = -45; sc.near = 5; sc.far = 220;
+    scene.add(sunL); scene.add(sunL.target);
+    var sun = sph(scene, 3.2, glow(0xffd76b), 0, 40, 0, false);
+    var moon = sph(scene, 2.2, glow(0xe8eefc), 0, 40, 0, false);
+
+    /* ---------- socles ---------- */
+    function island(w, d, r, x, z, top, side) {
+      var s = new T.Shape(), hw = w / 2, hd = d / 2;
+      s.moveTo(-hw + r, -hd); s.lineTo(hw - r, -hd); s.absarc(hw - r, -hd + r, r, -Math.PI / 2, 0, false); s.lineTo(hw, hd - r);
+      s.absarc(hw - r, hd - r, r, 0, Math.PI / 2, false); s.lineTo(-hw + r, hd); s.absarc(-hw + r, hd - r, r, Math.PI / 2, Math.PI, false);
+      s.lineTo(-hw, -hd + r); s.absarc(-hw + r, -hd + r, r, Math.PI, 1.5 * Math.PI, false);
+      var g = new T.ExtrudeGeometry(s, { depth: 1.8, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 2, curveSegments: 10 });
+      var m = new T.Mesh(g, [top, side]); m.rotation.x = -Math.PI / 2; m.position.set(x, -2.1, z); m.receiveShadow = true; scene.add(m); return m;
+    }
+    var grass = own(0x9cc08a), grass2 = own(0x9cc08a), earth = M(0x8a6f55);
+    island(56, 31, 5, -0.5, 0.5, grass, earth);
+    island(20, 14, 4, SUP.x, SUP.z, grass2, earth);
+
+    /* ---------- le bâtiment ---------- */
+    var B = new T.Group(); scene.add(B);
+    var ZN = [];
+    for (var i = 0; i < 8; i++) { var sg = i < 4 ? -1 : 1; ZN.push({ cx: -10 + 4 * (i % 4), cz: sg * 4.125, w: 4, d: 5.75, s: sg }); }
+    ZN.push({ cx: 10.5, cz: -4.125, w: 13, d: 5.75, s: -1 }); ZN.push({ cx: 10.5, cz: 4.125, w: 13, d: 5.75, s: 1 });
+    var slab = box(B, 35, 0.16, 15, M(0xcfd5dc), 0, 0.02, 0, false); slab.receiveShadow = true;
+    var floors = ZN.map(function (z) {
+      var m = new T.Mesh(new T.PlaneGeometry(z.w - 0.16, z.d - 0.16), new T.MeshBasicMaterial({ color: 0x7cc4b0 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(z.cx, 0.115, z.cz); B.add(m); return m;
+    });
+    var corrM = new T.MeshBasicMaterial({ color: C(0xe3e7ec) });
+    [[-6.5, 0, 21, 2.34], [10.5, 0, 13, 2.34], [-14.5, -4.125, 4.84, 5.59], [-14.5, 4.125, 4.84, 5.59]].forEach(function (f) {
+      var m = new T.Mesh(new T.PlaneGeometry(f[2], f[3]), corrM); m.rotation.x = -Math.PI / 2; m.position.set(f[0], 0.112, f[1]); B.add(m);
+    });
+    var wallM = M(0xf7f4ee), capM = M(0x2b3d55);
+    function wall(x1, z1, x2, z2, h) {
+      var len = Math.hypot(x2 - x1, z2 - z1); if (len < 0.05) return;
+      h = h || 1.7; var a = -Math.atan2(z2 - z1, x2 - x1);
+      var w1 = box(B, len, h, 0.18, wallM, (x1 + x2) / 2, 0.1 + h / 2, (z1 + z2) / 2); w1.rotation.y = a;
+      var w2 = box(B, len + 0.04, 0.07, 0.22, capM, (x1 + x2) / 2, 0.1 + h + 0.035, (z1 + z2) / 2, false); w2.rotation.y = a;
+    }
+    wall(-17, -7, 17, -7); wall(-17, 7, 17, 7);
+    wall(-17, -7, -17, -0.9); wall(-17, 0.9, -17, 7); wall(17, -7, 17, -0.8); wall(17, 0.8, 17, 7);
+    [-12, -8, -4, 0, 4].forEach(function (x) { wall(x, -7, x, -1.25); wall(x, 7, x, 1.25); });
+    [-1.25, 1.25].forEach(function (zz) { var x = -17; [-14.5, -10, -6, -2, 2].forEach(function (c) { wall(x, zz, c - 0.65, zz); x = c + 0.65; }); wall(x, zz, 4, zz); wall(8.6, zz, 17, zz, 0.85); });
+    box(B, 2.6, 0.12, 2.4, capM, -18.2, 2.0, 0); cyl(B, 0.06, 0.06, 1.9, 6, capM, -19.3, 1.0, -1.05); cyl(B, 0.06, 0.06, 1.9, 6, capM, -19.3, 1.0, 1.05);
+
+    // fenêtres, stores et ouvrants
+    var glassM = new T.MeshLambertMaterial({ color: C(0x8fc7ee), transparent: true, opacity: 0.85 }), storeM = M(0x55606e), stores = [], panes = [];
+    function win(x, s, room) {
+      var zw = s * 7, piv = new T.Group(); piv.position.set(x - 1, 1.05, zw); B.add(piv);
+      var g = box(piv, 2, 0.9, 0.26, glassM, 1, 0, 0, false); g.userData.s = s;
+      if (room) panes.push(piv);
+      var geo = new T.BoxGeometry(2.14, 0.96, 0.1); geo.translate(0, -0.48, 0);
+      var st = new T.Mesh(geo, storeM); st.position.set(x, 1.54, zw + s * 0.2); st.scale.y = 0.06; B.add(st); stores.push(st);
+    }
+    ZN.forEach(function (z, k) { if (k < 8) win(z.cx, z.s, true); else [7, 10.5, 14].forEach(function (x) { win(x, z.s, false); }); });
+    win(-14.5, -1, false); win(-14.5, 1, false);
+
+    // mobilier des chambres
+    var blankets = [0x7fa7c9, 0xd9a05b, 0x8fbf8f, 0xc98aa6, 0xb39ad6, 0x6fb8b0, 0xd8c26a, 0xcf8f7a], sleepers = [];
+    ZN.forEach(function (z, k) {
+      if (k >= 8) return; var s = z.s, bx = z.cx - 1.25;
+      box(B, 1.15, 0.3, 2.15, M(0xb79f86), bx, 0.27, s * 4.7); box(B, 1.02, 0.16, 2.0, M(0xffffff), bx, 0.5, s * 4.7, false);
+      box(B, 0.7, 0.12, 0.42, M(0xe9edf2), bx, 0.62, s * 5.45, false); box(B, 1.04, 0.1, 1.25, M(blankets[k]), bx, 0.61, s * 4.25, false);
+      box(B, 0.45, 0.5, 0.45, M(0xb79f86), z.cx - 0.4, 0.37, s * 6.4);
+      box(B, 0.8, 0.38, 0.8, M(0x6e8fb3), z.cx + 1.3, 0.31, s * 6.1); box(B, 0.8, 0.6, 0.18, M(0x6e8fb3), z.cx + 1.3, 0.8, s * 6.42);
+      box(B, 1.0, 1.4, 0.5, M(0xc9b69e), z.cx + 1.4, 0.82, s * 1.75);
+      var sl = new T.Group(); sph(sl, 0.2, M(0xf1d2b6), bx, 0.78, s * 5.4, false);
+      var bump = cyl(sl, 0.3, 0.3, 1.3, 8, M(blankets[k]), bx, 0.66, s * 4.4, false); bump.rotation.x = Math.PI / 2; bump.scale.y = 1; bump.scale.z = 0.55;
+      sl.visible = false; B.add(sl); sleepers.push(sl);
+    });
+
+    // pièce refuge A (salle à manger) et pièce refuge B (salon)
+    function seat(zone, id) {
+      var z = ZN[zone];
+      if (zone < 8) return [z.cx + 0.6, z.s * 3.5];
+      if (zone === 8) { var tb = id < 4 ? 8 : 13, k = id % 4; return [tb + (k === 0 ? -1.6 : k === 1 ? 1.6 : 0), -4.2 + (k === 2 ? -1.5 : k === 3 ? 1.5 : 0)]; }
+      var f = FR.indexOf(id); return f >= 0 ? [7 + f * 2.2, 5.3] : [7 + OT.indexOf(id) * 2.2, 3.1];
+    }
+    [8, 13].forEach(function (tx) { cyl(B, 1.05, 1.05, 0.08, 20, M(0xd9c7ae), tx, 0.85, -4.2); cyl(B, 0.12, 0.3, 0.72, 8, M(0xb79f86), tx, 0.47, -4.2); });
+    OT.forEach(function (id) { var p = seat(8, id); box(B, 0.45, 0.45, 0.45, M(0x9a7d62), p[0], 0.33, p[1]); });
+    OT.forEach(function (id) { var p = seat(9, id); box(B, 0.75, 0.36, 0.75, M(0xb5654f), p[0] - 0.1, 0.29, p[1]); box(B, 0.18, 0.62, 0.75, M(0xb5654f), p[0] - 0.5, 0.72, p[1]); });
+    box(B, 0.3, 0.5, 2.2, M(0x8b735c), 16.6, 0.35, 4.1); box(B, 0.08, 0.9, 1.6, M(0x1c2430), 16.5, 1.15, 4.1);
+    var acIn = [], acOut = [], acFan = [], puffs = [[], []];
+    [-4.1, 4.1].forEach(function (zz, k) {
+      acIn.push(box(B, 0.3, 0.34, 1.7, own(0xf2f5f8), 16.72, 1.48, k === 0 ? zz : 2.2, false));
+      var o = box(B, 0.9, 1.05, 1.3, own(0xa7b1bd), 18.0, 0.55, zz); acOut.push(o);
+      var f = cyl(B, 0.4, 0.4, 0.06, 6, M(0x2b3d55), 18.47, 0.6, zz, false); f.rotation.z = Math.PI / 2; acFan.push(f);
+      for (var j = 0; j < 9; j++) puffs[k].push(sph(B, 0.13 + (j % 3) * 0.03, glow(0xbfe6ff, 0.75), 0, -5, 0, false));
+    });
+
+    // bureau des soignants et local technique
+    box(B, 1.9, 0.72, 0.85, M(0xb79f86), -14.6, 0.46, -5.9); box(B, 0.5, 0.5, 0.5, M(0x3f5672), -14.6, 0.35, -4.9);
+    var tabM = glow(0x33415c); var tab3 = box(B, 0.62, 0.42, 0.05, tabM, -14.9, 1.02, -5.9, false); tab3.rotation.x = -0.9;
+    var ringM = glow(0xf0a020, 0.8), rings = [0, 1].map(function () { var r = new T.Mesh(new T.RingGeometry(0.5, 0.62, 28), ringM.clone()); r.rotation.x = -Math.PI / 2; r.position.set(-14.9, 1.3, -5.9); r.visible = false; B.add(r); return r; });
+    box(B, 0.3, 0.12, 0.2, M(0xc2362b), -14.0, 0.88, -5.9, false);
+    var gtb = box(B, 1.5, 1.6, 0.6, own(0x1f5fbf), -15.3, 0.9, 6.5); var leds = [0, 1, 2].map(function (k) { return sph(B, 0.07, glow(0x7dffb0), -15.7 + k * 0.4, 1.4, 6.18, false); });
+    var pil = box(B, 0.7, 0.45, 0.45, own(0xf0a020), -13.4, 1.2, 6.55); box(B, 0.9, 0.06, 0.55, M(0x8b735c), -13.4, 0.95, 6.55, false);
+    cyl(B, 0.03, 0.03, 1.2, 6, M(0x2b3d55), -13.15, 2.0, 6.6, false); var ant = sph(B, 0.1, glow(0x1f5fbf), -13.15, 2.62, 6.6, false);
+    box(B, 0.5, 1.5, 1.1, M(0x8792a2), -16.6, 0.85, 3.3); var tgbtLed = sph(B, 0.11, glow(0x34c38f), -16.33, 1.35, 3.3, false);
+
+    // clim centrale (seulement si les chambres sont climatisées)
+    var chill = new T.Group(); B.add(chill);
+    var chBody = box(chill, 2.8, 1.5, 1.9, own(0xa7b1bd), -9, 0.85, -9.6); var chFans = [-0.7, 0.7].map(function (dx) { return cyl(chill, 0.52, 0.52, 0.08, 6, M(0x2b3d55), -9 + dx, 1.65, -9.6, false); });
+    box(chill, 0.14, 0.14, 1.7, M(0x8792a2), -9, 0.6, -7.9, false);
+
+    /* ---------- jardin ---------- */
+    var G = new T.Group(); scene.add(G);
+    function ground(w, d, hex, x, z) { var m = box(G, w, 0.06, d, M(hex), x, 0.03, z, false); m.receiveShadow = true; return m; }
+    ground(9.6, 2.4, 0xe2d6bf, -22.8, 0); ground(9, 5.4, 0xb4bac2, -22.6, 10.6);
+    [[-24.9, 10.3, 0x3f6fb5], [-21, 10.9, 0xc9cdd3]].forEach(function (c) { box(G, 1.7, 0.7, 3.4, M(c[2]), c[0], 0.5, c[1]); box(G, 1.5, 0.5, 1.7, M(0x2b3d55), c[0], 1.05, c[1] - 0.2); });
+    var leaves = [];
+    function tree(x, z, k) {
+      cyl(G, 0.16 * k, 0.24 * k, 1.6 * k, 6, M(0x7a5a41), x, 0.8 * k, z);
+      var m = own(0x5f9a5a); leaves.push(m);
+      add(G, new T.IcosahedronGeometry(1.25 * k, 1), m, x, 2.3 * k, z); add(G, new T.IcosahedronGeometry(0.85 * k, 1), m, x + 0.5 * k, 3.2 * k, z - 0.3 * k);
+    }
+    [[-25, -12, 1.2], [-19, -13, 1], [-12, -12.6, 1.3], [3, -13.2, 1.1], [14, -12.8, 1.3], [23.5, -11, 1], [24, 2, 1.2], [22.5, 11.5, 1.1], [12, 13, 1], [0, 13.4, 1.25], [-11, 13, 0.9]].forEach(function (t) { tree(t[0], t[1], t[2]); });
+    [[-6, 11, 9], [8, 11, 7]].forEach(function (h) { box(G, h[2], 0.7, 0.9, M(0x6fa568), h[0], 0.4, h[1]); });
+    box(G, 2, 0.12, 0.6, M(0x8b735c), 20, 0.55, 10); box(G, 0.15, 0.5, 0.6, M(0x8b735c), 19.2, 0.28, 10); box(G, 0.15, 0.5, 0.6, M(0x8b735c), 20.8, 0.28, 10);
+    cyl(G, 0.05, 0.05, 2.6, 6, M(0x8792a2), -1, 1.3, -10.2); cyl(G, 0.22, 0.22, 0.4, 10, M(0xffffff), -1, 2.7, -10.2);
+
+    /* ---------- centre de supervision ---------- */
+    var S = new T.Group(); S.position.set(SUP.x, 0, SUP.z); scene.add(S);
+    var sfl = box(S, 12, 0.16, 8, M(0xd9dee6), 0, 0.02, 0, false); sfl.receiveShadow = true;
+    var rug = box(S, 9.5, 0.03, 4.6, M(0xb9c4d6), 0, 0.115, 0.6, false); rug.receiveShadow = true;
+    box(S, 0.5, 0.5, 0.5, M(0x8b735c), -5.2, 0.35, -3.2); add(S, new T.IcosahedronGeometry(0.55, 1), M(0x4f9455), -5.2, 1.0, -3.2);
+    var supWall = own(0x33415c);
+    box(S, 12, 2.6, 0.2, supWall, 0, 1.4, -4); box(S, 0.2, 2.6, 8, supWall, -6, 1.4, 0); box(S, 0.2, 2.6, 8, supWall, 6, 1.4, 0);
+    var screenM = glow(0x6fd3ff); box(S, 7, 1.5, 0.08, screenM, 0, 1.7, -3.85, false);
+    var tiles = []; for (var q = 0; q < 6; q++) tiles.push(box(S, 0.9, 0.5, 0.05, glow(0x34c38f), -2.75 + q * 1.1, 1.75, -3.78, false));
+    var mons = [];
+    [-2.6, 2.6].forEach(function (dx) {
+      box(S, 3, 0.7, 1.1, M(0xb79f86), dx, 0.45, 0.2); box(S, 0.6, 0.5, 0.6, M(0x3f5672), dx, 0.35, 1.15); var mm = glow(0x6fd3ff); mons.push(mm);
+      var mo = box(S, 1.3, 0.75, 0.06, mm, dx, 1.3, -0.15, false); mo.rotation.x = -0.15;
+    });
+    cyl(S, 0.07, 0.07, 4.4, 6, M(0x2b3d55), 4.8, 3.6, -3); var dish = cyl(S, 0.7, 0.2, 0.3, 14, M(0xe9edf2), 4.8, 5.6, -3); dish.rotation.z = 0.9;
+    tree(SUP.x - 8, SUP.z + 4.2, 0.9); tree(SUP.x + 8, SUP.z + 4, 1.0);
+
+    /* ---------- liaisons ---------- */
+    var dataCurve = new T.QuadraticBezierCurve3(new T.Vector3(-13.15, 2.7, 6.6), new T.Vector3(12, 30, -10), new T.Vector3(SUP.x + 4.6, 5.9, SUP.z - 3));
+    var callCurve = new T.QuadraticBezierCurve3(new T.Vector3(SUP.x - 2.6, 1.6, SUP.z + 0.3), new T.Vector3(10, 17, -17), new T.Vector3(-14.0, 1.2, -5.9));
+    var dataM = glow(0x1f5fbf), callM = glow(0x8a4fd0), dots = [], cdots = [];
+    for (i = 0; i < 44; i++) dots.push(sph(scene, 0.17, dataM, 0, -9, 0, false));
+    for (i = 0; i < 30; i++) cdots.push(sph(scene, 0.2, callM, 0, -9, 0, false));
+    var cut = new T.Group(); dataCurve.getPoint(0.5, cut.position); scene.add(cut);
+    var cx1 = box(cut, 2.2, 0.3, 0.3, glow(0xc2362b), 0, 0, 0, false); cx1.rotation.z = 0.78; var cx2 = box(cut, 2.2, 0.3, 0.3, cx1.material, 0, 0, 0, false); cx2.rotation.z = -0.78;
+    var burst = sph(scene, 0.45, glow(0xf0a020), 0, -9, 0, false);
+
+    /* ---------- personnages ---------- */
+    var shadowM = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false });
+    function blob(g, r) { var b = new T.Mesh(new T.CircleGeometry(r, 16), shadowM); b.rotation.x = -Math.PI / 2; b.position.y = 0.13; g.add(b); }
+    var skins = [0xf1d2b6, 0xe2b48f, 0xc98f67, 0xf4dcc6, 0x9c6a48, 0xecc5a2, 0xd9a781, 0xf1d2b6], cloth = [0x6f86a8, 0xa9778f, 0x7f9c86, 0xb08a5a, 0x8b7fb5, 0x5f97a0, 0xb5946a, 0xa87474];
+    function person(k, fragile) {
+      var g = new T.Group(); blob(g, fragile ? 0.5 : 0.36);
+      if (fragile) {
+        var ring = new T.Mesh(new T.RingGeometry(0.58, 0.72, 28), new T.MeshBasicMaterial({ color: C(0xb0457a), side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.135; g.add(ring);
+        box(g, 0.56, 0.08, 0.5, M(0x2b3d55), 0, 0.52, 0, false); box(g, 0.56, 0.5, 0.07, M(0x2b3d55), 0, 0.8, -0.25, false);
+        [-0.33, 0.33].forEach(function (dx) { var wl = add(g, new T.TorusGeometry(0.3, 0.045, 6, 18), M(0x8792a2), dx, 0.4, -0.05, false); wl.rotation.y = Math.PI / 2; });
+        cyl(g, 0.21, 0.25, 0.5, 10, M(cloth[k]), 0, 0.82, 0, false); box(g, 0.4, 0.16, 0.42, M(cloth[k]), 0, 0.62, 0.22, false);
+        sph(g, 0.2, M(skins[k]), 0, 1.25, 0, false); var hr = sph(g, 0.205, M(0xe6e6e6), 0, 1.3, -0.04, false); hr.scale.set(1, 0.75, 1);
+      } else {
+        cyl(g, 0.2, 0.29, 0.82, 10, M(cloth[k]), 0, 0.54, 0, false);
+        sph(g, 0.2, M(skins[k]), 0, 1.15, 0, false); var h2 = sph(g, 0.205, M(0xdcdcdc), 0, 1.2, -0.04, false); h2.scale.set(1, 0.75, 1);
+      }
+      scene.add(g); return g;
+    }
+    function carer() {
+      var g = new T.Group(); blob(g, 0.36);
+      cyl(g, 0.2, 0.27, 0.9, 10, M(0x1f8a8a), 0, 0.58, 0, false); sph(g, 0.2, M(0xe2b48f), 0, 1.25, 0, false);
+      var h = sph(g, 0.205, M(0x3a2d26), 0, 1.3, -0.04, false); h.scale.set(1, 0.8, 1); scene.add(g); return g;
+    }
+    var people = []; for (i = 0; i < 8; i++) people.push({ g: person(i, FR.indexOf(i) >= 0), ph: i * 1.7 });
+    var carers = [0, 1].map(function (k) { return { g: carer(), ph: k * 2.3 + 0.5, x: k ? -6 : -14.2, z: k ? 0.3 : -3.4, key: '' }; });
+    var ops = [-2.6, 2.6].map(function (dx) { var g = new T.Group(); cyl(g, 0.2, 0.27, 0.7, 10, M(0x6b3fa0), 0, 0.6, 0, false); sph(g, 0.2, M(0xe2b48f), 0, 1.15, 0, false); g.position.set(SUP.x + dx, 0.1, SUP.z + 1.0); g.rotation.y = Math.PI; scene.add(g); return g; });
+
+    /* ---------- trajets, pilotés par l'heure simulée ---------- */
+    function doorOf(pl) { if (pl.base === 0) return [-14.5, 0]; if (pl.base === 1) return [-6, 0.3]; return pl.z < 8 ? [ZN[pl.z].cx, 0] : [6.2, 0]; }
+    function inside(pl) { if (pl.base === 0) return [-14.5, -1.9]; if (pl.base === 1) return [-6, 0.3]; return pl.z < 8 ? [ZN[pl.z].cx, ZN[pl.z].s * 1.9] : [6.2, pl.z === 8 ? -1.9 : 1.9]; }
+    function anchor(pl, id) {
+      if (pl.base === 0) return [-14.2, -3.4]; if (pl.base === 1) return [-6, 0.3];
+      if (id >= 0) return seat(pl.z, id);
+      return pl.z < 8 ? [ZN[pl.z].cx - 0.3, ZN[pl.z].s * 2.7] : [5.3, pl.z === 8 ? -2.7 : 2.7];
+    }
+    function route(a, b, id, start) { return [start || anchor(a, id), inside(a), doorOf(a), doorOf(b), inside(b), anchor(b, id)]; }
+    function along(pts, p, out) {
+      var L = 0, i, seg = []; for (i = 1; i < pts.length; i++) { var l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); L += l; }
+      var d = Math.max(0, Math.min(1, p)) * L; out.len = L;
+      for (i = 0; i < seg.length; i++) {
+        if (d <= seg[i] || i === seg.length - 1) { var f = seg[i] > 0 ? Math.min(1, d / seg[i]) : 0; out.x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f; out.z = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f; out.dx = pts[i + 1][0] - pts[i][0]; out.dz = pts[i + 1][1] - pts[i][1]; return out; }
+        d -= seg[i];
+      }
+      return out;
+    }
+    var P = { x: 0, z: 0, dx: 0, dz: 0, len: 0 }, P2 = { x: 0, z: 0, dx: 0, dz: 0, len: 0 };
+    function ease(p) { return p * p * (3 - 2 * p); }
+    function put(o, x, z, dx, dz, moving, now) {
+      o.g.position.set(x, 0.1 + (moving ? Math.abs(Math.sin(now * 8 + o.ph)) * 0.05 : 0), z);
+      if (dx || dz) o.g.rotation.y = Math.atan2(dx, dz);
+    }
+
+    /* ---------- étiquettes ---------- */
+    var labs = [];
+    function label(cls, x, y, z) { var el = document.createElement('div'); el.className = 'lab ' + cls; labHost.appendChild(el); var o = { el: el, v: new T.Vector3(x, y, z), show: true, txt: '' }; labs.push(o); return o; }
+    function setTxt(l, html) { if (l.txt !== html) { l.txt = html; l.el.innerHTML = html; } }
+    var zl = ZN.map(function (z, k) { return k < 8 ? label('zone', z.cx, 2.5, z.s * 7) : label('zone ref', z.cx, 2.7, z.s * 7); });
+    var lSup = label('name', SUP.x, 6.4, SUP.z - 4), lGtb = label('name', -14.6, 3.0, 7), lTab = label('name', -14.5, 4.9, -7.4), lKw = label('tag', -18.4, 1.6, 3.3), lExt = label('tag', -1, 4.0, -10.2), lCh = label('name', -9, 3.4, -10.2);
+    setTxt(lCh, 'Clim centrale');
+
+    function fr(v) { return v.toFixed(1).replace('.', ','); }
+    var view = null, vT = 0, vFromP = new T.Vector3(), vFromT = new T.Vector3(), vToP = new T.Vector3(), vToT = new T.Vector3();
+    function setView(name) { var v = VIEWS[name]; if (!v) return; vFromP.copy(cam.position); vFromT.copy(ctl ? ctl.target : target); vToP.set(v.p[0], v.p[1], v.p[2]); vToT.set(v.t[0], v.t[1], v.t[2]); view = name; vT = 0; }
+    function resize() { var W = host.clientWidth, H = host.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); cam.aspect = W / H; cam.fov = W / H < 1.25 ? 46 : 34; cam.updateProjectionMatrix(); }
+    window.addEventListener('resize', resize); resize();
+
+    var skyA = new T.Color(), lastAlerts = -1, lastWorld = null, burstT = 9, spin = 0, flow = 0, cflow = 0, reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var gA = new T.Color(0x8fc27c), gB = new T.Color(0xd3bf7a), lA = new T.Color(0x4f9455), lB = new T.Color(0x99994f);
+
+    function frame(st, dt, now) {
+      var w = st.w, e = st.e, cr = st.cr, tf = st.tf, h = e.h, lvl = st.lvl, k, z;
+      if (renderer.domElement.width !== Math.round(host.clientWidth * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(host.clientHeight * renderer.getPixelRatio())) resize();
+      if (view) { vT = Math.min(1, vT + dt / 0.9); var q = ease(vT); cam.position.lerpVectors(vFromP, vToP, q); if (ctl) ctl.target.lerpVectors(vFromT, vToT, q); if (vT >= 1) view = null; }
+
+      // soleil, lune, lumière
+      var ang = (h - 6) / 14 * Math.PI, day = e.S > 0, dl = e.L, ds = Math.min(1, e.S * 2.2);
+      sun.visible = day; moon.visible = !day;
+      sun.position.set(10 + 70 * Math.cos(ang), 62 * Math.sin(ang) + 4, -46);
+      var na = ((h + 4) % 24) / 10 * Math.PI; moon.position.set(10 + 70 * Math.cos(na), 50 * Math.sin(na) + 6, -46);
+      sunL.position.set(10 + 60 * Math.cos(ang), Math.max(12, 70 * Math.sin(ang)), 26); sunL.target.position.set(8, 0, -6);
+      sunL.intensity = day ? 0.12 + 0.5 * ds : 0.05; sunL.castShadow = day && e.S > 0.12;
+      hemi.intensity = 0.36 + 0.14 * dl; hemi.color.setRGB(0.72 + 0.28 * dl, 0.78 + 0.22 * dl, 1);
+      var heat = Math.min(1, lvl / 2);
+      grass.color.copy(gA).lerp(gB, heat).convertSRGBToLinear(); grass2.color.copy(grass.color);
+      skyA.copy(lA).lerp(lB, heat).convertSRGBToLinear(); leaves.forEach(function (m) { m.color.copy(skyA); });
+
+      // zones : couleur selon la température
+      var dim = (w.powered ? 1 : 0.55) * (0.8 + 0.2 * dl);
+      for (z = 0; z < 10; z++) {
+        tcol(w.T[z], floors[z].material.color).multiplyScalar(dim).convertSRGBToLinear();
+        var r8 = z >= 8, hot;
+        if (r8) { var occ = w.res.some(function (r) { return r.zone === z; }); hot = occ && w.T[z] > 26.05;
+          var fault = z === 8 && cr.panneA, safe = !fault && w.acStop && w.acRef[z - 8], acOk = w.powered && w.acRef[z - 8] && !fault && !safe;
+          setTxt(zl[z], '<b>Pièce refuge ' + (z === 8 ? 'A' : 'B') + '</b> ' + fr(w.T[z]) + '° <i class="' + (fault || safe ? 'bad' : acOk ? 'on' : 'off') + '"></i>' + (fault ? 'clim en panne' : safe ? 'clim en sécurité, trop chaud dehors' : acOk ? (w.refSet[z - 8] > 25 ? 'vide, en veille à 28 °C' : 'clim en marche') : !w.powered ? 'clim coupée' : 'vide, clim arrêtée'));
+        } else { var rr = w.res[z], lim = rr.fragile ? st.S : st.S + 2; hot = rr.zone === z && w.T[z] > lim + 0.05; setTxt(zl[z], '<b>' + (z + 1) + '</b> ' + fr(w.T[z]) + '°'); }
+        zl[z].el.classList.toggle('hot', !!hot);
+      }
+      var kk = Math.min(1, dt * 3.5);
+      stores.forEach(function (s) { s.scale.y += ((w.stores ? 1 : 0.06) - s.scale.y) * kk; });
+      panes.forEach(function (p, idx) { var sgn = idx < 4 ? 1 : -1; p.rotation.y += ((w.vent ? sgn * 0.75 : 0) - p.rotation.y) * kk; });
+      for (z = 0; z < 8; z++) { var rz = w.res[z]; sleepers[z].visible = rz.zone === z && !rz.mv && (h >= 21.5 || h < 7); }
+
+      // clims
+      if (!reduced) spin += dt * 12;
+      for (k = 0; k < 2; k++) {
+        var u = w.u[8 + k], faultK = (k === 0 && cr.panneA) || (w.acStop && w.acRef[k]), run = u > 0.03;
+        acOut[k].material.color.copy(C(faultK ? 0xc2362b : run ? 0x4f9bd9 : 0xa7b1bd)); acIn[k].material.color.copy(C(faultK ? 0xf2b8b2 : run ? 0xcfeaff : 0xf2f5f8));
+        if (run) acFan[k].rotation.x = spin * (0.4 + u);
+        var uz = k === 0 ? -4.1 : 2.2;
+        for (var j = 0; j < puffs[k].length; j++) {
+          var pp = puffs[k][j]; pp.visible = run && !reduced;
+          if (pp.visible) { var ph = (now * 0.35 + j / puffs[k].length) % 1; pp.position.set(16.5 - ph * 7, 1.45 - ph * 1.0, uz + Math.sin(j * 2.1 + ph * 5) * 0.9 + (k === 1 ? 1.5 * ph : 0)); pp.material.opacity = 0.75 * (1 - ph); }
+        }
+      }
+      chill.visible = st.roomsAC; lCh.show = st.roomsAC;
+      if (st.roomsAC) { var ur = 0; for (z = 0; z < 8; z++) ur += w.u[z]; ur /= 8; chBody.material.color.copy(C(cr.panneCentrale ? 0xc2362b : ur > 0.03 ? 0x4f9bd9 : 0xa7b1bd)); chFans.forEach(function (f) { f.rotation.y = spin * ur * 2; }); setTxt(lCh, cr.panneCentrale ? 'Clim centrale en panne' : 'Clim centrale'); lCh.el.classList.toggle('bad', !!cr.panneCentrale); }
+
+      // GTB, pilote, tablette, tableau électrique
+      var blink = reduced || Math.floor(now * 2.5) % 2 === 0;
+      gtb.material.color.copy(C(0x1f5fbf)); pil.visible = w.pilot; ant.visible = w.pilot; leds.forEach(function (l, n) { l.visible = w.powered && (reduced || Math.floor(now * 3 + n) % 3 !== 0); });
+      setTxt(lGtb, w.pilot ? 'GTB + pilote' : 'GTB seule');
+      var pending = w.pilot && w.plans.some(function (p) { return p.status === 'proposed'; });
+      tab3.visible = w.pilot; tabM.color.copy(C(pending ? (blink ? 0xf0a020 : 0xffd27a) : 0x6fd3ff));
+      rings.forEach(function (r, n) { r.visible = pending && !reduced; if (r.visible) { var rp = (now * 0.9 + n * 0.5) % 1; r.scale.setScalar(0.6 + rp * 2.4); r.material.opacity = 0.8 * (1 - rp); } });
+      setTxt(lTab, w.pilot ? (pending ? 'Tablette : plan à valider' : 'Bureau des soignants') : 'Bureau des soignants'); lTab.el.classList.toggle('warn', !!pending);
+      var over = w.power > w.limit;
+      tgbtLed.material.color.copy(C(!w.powered ? 0x1c2430 : over ? (blink ? 0xc2362b : 0x5a1a14) : w.limit < 90 ? 0xf0a020 : 0x34c38f));
+      setTxt(lKw, w.powered ? Math.round(w.power) + ' / ' + w.limit + ' kW' : 'Disjonction'); lKw.el.classList.toggle('bad', !w.powered || over);
+      setTxt(lExt, 'Dehors ' + fr(e.Text) + '°');
+
+      // supervision et liaisons
+      var net = cr.internet, linked = w.pilot && net, calling = w.pilot && w.calling;
+      supWall.color.copy(C(w.pilot ? 0x33415c : 0x9aa4b0)); ops.forEach(function (o) { o.visible = w.pilot; });
+      screenM.color.copy(C(!w.pilot ? 0x596273 : !net ? 0x3a4558 : 0x6fd3ff));
+      tiles.forEach(function (t, n) { t.visible = w.pilot; t.material.color.copy(C(!net ? (n === 2 ? 0xc2362b : 0x596273) : (n === 2 && pending ? (blink ? 0xf0a020 : 0xffd27a) : 0x34c38f))); });
+      mons.forEach(function (m) { m.color.copy(C(!w.pilot ? 0x596273 : !net ? 0xc2362b : calling ? 0xf0a020 : 0x6fd3ff)); });
+      setTxt(lSup, !w.pilot ? 'Pas de supervision' : net ? (calling ? 'Supervision : appel en cours' : 'Supervision à distance, 24 h/24') : 'Supervision : liaison coupée');
+      lSup.el.classList.toggle('bad', w.pilot && !net); lSup.el.classList.toggle('warn', !!calling);
+      if (!reduced && net) flow = (flow + dt * 0.05) % 1;
+      dataM.color.copy(C(net ? 0x1f5fbf : 0xc2362b));
+      for (k = 0; k < dots.length; k++) {
+        var uu = (k / dots.length + flow) % 1; dots[k].visible = w.pilot && (net || Math.abs(uu - 0.5) > 0.07);
+        if (dots[k].visible) { dataCurve.getPoint(net ? uu : k / dots.length, dots[k].position); dots[k].scale.setScalar(net ? 1 : 0.7); }
+      }
+      cut.visible = w.pilot && !net; if (cut.visible) cut.quaternion.copy(cam.quaternion);
+      if (!reduced) cflow = (cflow + dt * 0.25) % 1;
+      for (k = 0; k < cdots.length; k++) { cdots[k].visible = calling; if (calling) callCurve.getPoint((k / cdots.length + cflow) % 1, cdots[k].position); }
+      if (lastWorld !== w) { lastWorld = w; lastAlerts = w.alerts; burstT = 9; }
+      if (w.pilot && w.alerts > lastAlerts) { lastAlerts = w.alerts; if (net) burstT = 0; }
+      burstT += dt; burst.visible = burstT < 1.6 && !reduced; if (burst.visible) { dataCurve.getPoint(Math.min(1, burstT / 1.6), burst.position); burst.scale.setScalar(1 + Math.sin(burstT * 12) * 0.2); }
+
+      // résidents
+      w.res.forEach(function (r, idx) {
+        var o = people[idx], mv = r.mv;
+        if (mv && tf >= mv.t0) {
+          along(route({ z: mv.from }, { z: mv.to }, r.id), ease((tf - mv.t0) / (mv.t1 - mv.t0)), P); put(o, P.x, P.z, P.dx, P.dz, true, now); o.g.visible = true;
+        } else {
+          var a = seat(r.zone, r.id), fx = 0, fz = 0;
+          if (r.zone < 8) fz = ZN[r.zone].s; else if (r.zone === 8) { fx = (r.id < 4 ? 8 : 13) - a[0]; fz = -4.2 - a[1]; } else fx = 1;
+          put(o, a[0], a[1], fx, fz, false, now); o.g.visible = !(r.zone < 8 && !mv && (h >= 21.5 || h < 7));
+        }
+      });
+      // soignants
+      w.carers.forEach(function (c, idx) {
+        var o = carers[idx], seg = null, n;
+        for (n = 0; n < c.segs.length; n++) if (tf >= c.segs[n].t0 && tf < c.segs[n].t1) { seg = c.segs[n]; break; }
+        if (seg) {
+          var key = seg.t0 + ':' + seg.t1; if (o.key !== key) { o.key = key; o.sx = o.x; o.sz = o.z; }
+          var p = ease((tf - seg.t0) / (seg.t1 - seg.t0));
+          if (seg.r >= 0) { along(route(seg.from, seg.to, seg.r), p, P); var back = P.len > 0 ? 0.8 / P.len : 0; along(route(seg.from, seg.to, seg.r), Math.max(0, p - back), P2); o.x = P2.x; o.z = P2.z; put(o, o.x, o.z, P.dx, P.dz, true, now); }
+          else { along(route(seg.from, seg.to, -1, [o.sx, o.sz]), p, P); o.x = P.x; o.z = P.z; put(o, o.x, o.z, P.dx, P.dz, true, now); }
+        } else {
+          var rnd = (Math.floor(tf) % 120) + (tf % 1);
+          if (!c.away && idx === 1 && rnd < 16 && !w.moving) {   // la ronde, toutes les 2 heures
+            along([[-6, 0.3], [3.4, 0.3], [-11.2, -0.3], [-6, 0.3]], rnd / 16, P); o.x = P.x; o.z = P.z; put(o, o.x, o.z, P.dx, P.dz, true, now);
+          } else if (!c.away) { var b = anchor({ base: idx }, -1); o.x += (b[0] - o.x) * Math.min(1, dt * 4); o.z += (b[1] - o.z) * Math.min(1, dt * 4); put(o, o.x, o.z, 0, 0, false, now); }
+          else put(o, o.x, o.z, 0, 0, false, now);
+        }
+      });
+
+      if (ctl) ctl.update();
+      renderer.render(scene, cam);
+      var W = host.clientWidth, H = host.clientHeight;
+      tmp.copy(zl[0].v).project(cam); var x0 = tmp.x; tmp.copy(zl[1].v).project(cam);
+      var tight = Math.abs(tmp.x - x0) * W / 2 < 56;   // chambres trop serrées à l'écran : on masque leurs étiquettes
+      for (z = 0; z < 8; z++) zl[z].show = !tight;
+      labs.forEach(function (l) {
+        tmp.copy(l.v).project(cam); var vis = l.show && tmp.z < 1 && Math.abs(tmp.x) < 1.02 && tmp.y < 0.98 && tmp.y > -1.02;
+        l.el.style.display = vis ? '' : 'none'; if (vis) l.el.style.transform = 'translate(-50%,-50%) translate(' + ((tmp.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - tmp.y) / 2 * H).toFixed(1) + 'px)';
+      });
+    }
+    return { frame: frame, setView: setView, resize: resize };
+  }
+  return { init: init, STOPS: STOPS };
+})();
+</script>
+<script>
+/* Interface : régie, tablette, boucle de simulation. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function fr(v, d) { return v.toFixed(d == null ? 1 : d).replace('.', ','); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hhmm(tt) { var h = Math.floor(tt / 60) % 24, m = Math.floor(tt) % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+  function stamp(tt) { return 'J' + (Math.floor(tt / 1440) + 1) + ' ' + hhmm(tt); }
+  function dur(min) { var h = Math.floor(min / 60), m = min % 60; return h ? h + ' h' + (m ? ' ' + (m < 10 ? '0' : '') + m : '') : m + ' min'; }
+  function pl(n, word) { return n + ' ' + word + (n >= 2 ? 's' : ''); }
+  function setHtml(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+  function setTxt(el, txt, cls) { if (el._t !== txt) { el._t = txt; el.textContent = txt; } if (cls != null && el._c !== cls) { el._c = cls; el.className = cls; } }
+  function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  var VIGTXT = ['Pas de vigilance', 'Vigilance orange', 'Vigilance rouge', 'Rouge, chaleur extrême'], VIGSHORT = ['Normale', 'Orange', 'Rouge', 'Extrême'];
+  var VIGHINT = ['De 13 à 24 °C dans la journée', 'De 22 à 35 °C dans la journée', 'De 25 à 40 °C dans la journée', 'De 30 à 50 °C. Record de France : 46 °C'];
+  var D = 1440, DEMO_END = 3 * D + 720, DEMO = [
+    { t: 360, cap: 'Jour 1, 6 h. Temps normal : le pilote surveille, rien à signaler.' },
+    { t: 480, set: { vig: 1 }, cap: 'Météo-France place le département en vigilance orange.' },
+    { t: D + 540, set: { vig: 2 }, cap: 'Jour 2 : vigilance rouge, 40 °C attendus cet après-midi.' },
+    { t: D + 990, set: { internet: false }, cap: 'Incident cyber : Internet est coupé. La supervision ne reçoit plus rien.' },
+    { t: D + 1080, set: { surcharge: true }, cap: 'Pointe du soir : le réseau sature, 36 kW disponibles au lieu de 96.' },
+    { t: D + 1290, set: { surcharge: false }, cap: 'La puissance électrique revient à la normale.' },
+    { t: 2 * D + 480, set: { vig: 3 }, cap: 'Jour 3 : 50 °C attendus, au-delà du record de France (46 °C).' },
+    { t: 2 * D + 660, set: { internet: true }, cap: 'Internet est rétabli, la supervision reprend la main.' },
+    { t: 2 * D + 900, set: { panneA: true }, cap: 'Panne : la clim de la pièce refuge A s\'arrête, par 50 °C dehors.' },
+    { t: 2 * D + 1260, set: { panneA: false }, cap: 'Le technicien d\'astreinte a réparé la clim de la pièce A.' },
+    { t: 3 * D + 360, set: { vig: 0 }, cap: 'Jour 4 : un orage dans la nuit met fin à la canicule.' }
+  ];
+  var STOPS = SCENE.STOPS;
+
+  /* ---------- état ---------- */
+  var cr, t, lvl, wp, wn, hist, histMax = 0, view = 'p', speed = 20, paused = false, acc = 0, demo = null, tab = 'plan', capUntil = 0, keyPlan = '', keyLog = '', three = null, manual = true;
+  function cur() { return view === 'p' ? wp : wn; }
+  function reset(mode) {
+    var d = mode === 'demo';
+    cr = { vig: d ? 0 : 1, surcharge: false, panneA: false, panneCentrale: false, internet: true };
+    t = d ? 360 : 480; lvl = cr.vig; acc = 0;
+    wp = SIM.world(true, d ? 22.5 : 24); wn = SIM.world(false, d ? 22.5 : 24);
+    if (d) { setWorld('p'); setSpeed(20, 'sp2'); setTab('plan'); }
+    setMode(d ? false : manual);   // la démo tourne seule : un soignant simulé valide
+    hist = []; histMax = 0; demo = d ? { i: 0 } : null; keyPlan = keyLog = '';
+    paused = false; $('pause').textContent = 'Pause'; $('demo').textContent = d ? 'Arrêter la démo' : 'Lancer la démo';
+    caption(null); sync();
+  }
+  function caption(txt) { var c = $('caption'); if (!txt) { c.hidden = true; return; } c.textContent = txt; c.hidden = false; capUntil = performance.now() + 9000; }
+  function tick() {
+    if (demo) {
+      while (demo.i < DEMO.length && DEMO[demo.i].t <= t) { var ev = DEMO[demo.i++]; if (ev.set) Object.keys(ev.set).forEach(function (k) { cr[k] = ev.set[k]; }); caption(ev.cap); sync(); }
+      if (t >= DEMO_END) { demo = null; paused = true; $('pause').textContent = 'Reprendre'; $('demo').textContent = 'Relancer la démo'; caption('Fin de la démo. Le bilan, sur la tablette, compare les deux mondes.'); capUntil = Infinity; setTab('bilan'); return; }
+    }
+    lvl = SIM.nextLvl(lvl, cr.vig);
+    var e = SIM.env(t, lvl);
+    var before = wp.alerts;
+    SIM.step(wp, e, cr, t); SIM.step(wn, e, cr, t);
+    if (demo && wp.alerts > before) setTab('plan');
+    if (t % 10 === 0) { hist.push({ t: t, x: e.Text, p: wp.fragNow, n: wn.fragNow }); histMax = Math.max(histMax, e.Text, wp.fragNow, wn.fragNow); if (hist.length > 900) hist.shift(); }
+    t++;
+  }
+
+  /* ---------- régie ---------- */
+  function press(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  function sync() {
+    [0, 1, 2, 3].forEach(function (v) { press('vig' + v, cr.vig === v); });
+    setTxt($('vigHint'), VIGHINT[cr.vig]);
+    press('cSur', cr.surcharge); press('cPanA', cr.panneA); press('cPanC', cr.panneCentrale); press('cNet', !cr.internet);
+    $('cPanC').disabled = !SIM.CFG.roomsAC; $('roomsAC').checked = SIM.CFG.roomsAC; $('acT3').checked = SIM.CFG.acMax >= 52; $('standby').checked = SIM.CFG.standby;
+    $('thr').value = SIM.CFG.S; setTxt($('thrOut'), SIM.CFG.S + ' °C'); setTxt($('thrHint'), 'Fragiles ' + SIM.CFG.S + ' °C, autres ' + (SIM.CFG.S + 2) + ' °C');
+  }
+  [0, 1, 2, 3].forEach(function (v) { $('vig' + v).onclick = function () { cr.vig = v; sync(); }; });
+  $('cSur').onclick = function () { cr.surcharge = !cr.surcharge; sync(); };
+  $('cPanA').onclick = function () { cr.panneA = !cr.panneA; sync(); };
+  $('cPanC').onclick = function () { cr.panneCentrale = !cr.panneCentrale; sync(); };
+  $('cNet').onclick = function () { cr.internet = !cr.internet; sync(); };
+  $('thr').oninput = function () { SIM.CFG.S = +this.value; sync(); };
+  $('roomsAC').onchange = function () { SIM.CFG.roomsAC = this.checked; if (!this.checked) cr.panneCentrale = false; sync(); };
+  $('acT3').onchange = function () { SIM.CFG.acMax = this.checked ? 52 : 43; };
+  $('standby').onchange = function () { SIM.CFG.standby = this.checked; };
+  $('demo').onclick = function () { if (demo) { demo = null; this.textContent = 'Lancer la démo'; caption(null); } else reset('demo'); };
+  function setSpeed(v, id) { speed = v; ['sp1', 'sp2', 'sp3'].forEach(function (s) { press(s, s === id); }); }
+  $('sp1').onclick = function () { setSpeed(6, 'sp1'); }; $('sp2').onclick = function () { setSpeed(20, 'sp2'); }; $('sp3').onclick = function () { setSpeed(60, 'sp3'); };
+  $('pause').onclick = function () { paused = !paused; this.textContent = paused ? 'Reprendre' : 'Pause'; };
+  $('reset').onclick = function () { reset(); };
+  function setMode(me) { manual = me; press('mMe', me); press('mSim', !me); if (wp) wp.manual = manual && view === 'p'; keyPlan = ''; }
+  $('mMe').onclick = function () { setMode(true); }; $('mSim').onclick = function () { setMode(false); };
+  // quand on regarde le monde sans pilote, un soignant simulé valide à votre place dans l'autre monde
+  function setWorld(v) { view = v; press('viewP', v === 'p'); press('viewN', v === 'n'); if (wp) wp.manual = manual && v === 'p'; keyPlan = keyLog = ''; }
+  $('viewP').onclick = function () { setWorld('p'); }; $('viewN').onclick = function () { setWorld('n'); };
+  function setTab(name) {
+    tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === name ? 'true' : 'false'); });
+    ['plan', 'bat', 'journal', 'bilan'].forEach(function (n) { $('pane-' + n).hidden = n !== name; });
+    document.querySelector('.panes').scrollTop = 0;
+  }
+  document.querySelector('.tabs').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) setTab(b.getAttribute('data-tab')); });
+  document.querySelector('.views').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b && three) three.setView(b.getAttribute('data-view')); });
+  $('planList').addEventListener('click', function (ev) { var b = ev.target.closest('[data-plan]'); if (b) SIM.validate(wp, +b.getAttribute('data-plan')); });
+
+  /* ---------- tablette : plan d'action ---------- */
+  var PRIO = { 'Santé': 'sante', 'Continuité': 'cont', 'Confort': 'conf' };
+  function planHtml(p) {
+    var st = p.status, h = '<article class="plan ' + st + '"><header><span class="prio p-' + PRIO[p.prio] + '">' + p.prio + '</span><span class="when">' + stamp(p.at) + '</span></header><h4>' + p.title + '</h4><p class="why">' + p.why + '</p>';
+    if (p.arb) h += '<p class="arb">' + p.arb + '</p>';
+    h += '<ul class="acts">' + p.actions.map(function (a) {
+      var s = st === 'proposed' ? 'wait' : a.state, txt = s === 'done' ? 'fait' : s === 'run' ? (a.wait ? 'on rafraîchit' : (a.of ? a.n + ' sur ' + a.of : 'en cours')) : 'à valider';
+      return '<li class="a-' + s + '"><span class="who w-' + a.who + '">' + a.who + '</span><span>' + a.text + '</span><span class="stt">' + txt + '</span></li>';
+    }).join('') + '</ul>';
+    if (st === 'proposed') h += wp.manual ? '<button class="btn primary" data-plan="' + p.id + '">Valider le plan</button><p class="small">' + (!cr.internet ? 'Alarme locale. La supervision est injoignable : personne ne rappellera.' : p.reminded ? 'La supervision a rappelé : le plan attend toujours.' : 'La supervision est au téléphone et attend votre validation.') + '</p>' : '<div class="auto"><span id="cd' + p.id + '"></span><i class="cdbar"><b id="cb' + p.id + '"></b></i></div>';
+    return h + '</article>';
+  }
+  function sitHtml(w) {
+    function line(g, label) {
+      var l = SIM.grp(w, g), home = 0, a = 0, b = 0, mv = 0, parts = [];
+      l.forEach(function (r) { if (r.mv) mv++; else if (r.zone === 8) a++; else if (r.zone === 9) b++; else home++; });
+      if (home) parts.push(home + ' en chambre'); if (a) parts.push(a + ' en pièce refuge A'); if (b) parts.push(b + ' en pièce refuge B'); if (mv) parts.push(mv + ' en transfert');
+      return '<span><b>' + l.length + ' ' + label + '</b> : ' + parts.join(', ') + '</span>';
+    }
+    var S = SIM.CFG.S;
+    return line('F', 'résidents fragiles') + line('O', 'autres résidents') + '<span class="small">Seuil de mise à l\'abri : ' + S + ' °C pour les fragiles, ' + (S + 2) + ' °C pour les autres. Retour quand la chambre est redescendue à 25 °C.</span>';
+  }
+  function renderPlan() {
+    var host = $('planList');
+    setHtml($('situation'), sitHtml(cur()));
+    if (view === 'n') {
+      if (keyPlan !== 'n') { keyPlan = 'n'; host.innerHTML = '<div class="card"><p class="empty"><b>Monde sans pilote.</b> Ni tablette ni supervision. Les soignants appliquent le même protocole à la main, à chaque ronde, toutes les 2 heures. Leurs gestes sont dans le journal.</p></div>'; }
+      return;
+    }
+    var pend = [], act = [], done = [];
+    wp.plans.forEach(function (p) { if (p.status === 'proposed') pend.push(p); else if (p.status === 'active') act.push(p); else done.push(p); });
+    var key = 'p' + wp.manual + cr.internet + wp.plans.map(function (p) { return p.id + p.status + (p.reminded ? 'r' : '') + p.actions.map(function (a) { return a.state + (a.n || 0) + (a.wait ? 'w' : ''); }).join(''); }).join('|');
+    if (key !== keyPlan) {
+      keyPlan = key; var h = '';
+      if (pend.length) h += '<h4>À valider</h4>' + pend.map(planHtml).join('');
+      if (act.length) h += '<h4>En cours</h4>' + act.map(planHtml).join('');
+      if (!pend.length && !act.length) h += '<div class="card"><p class="empty">Aucun plan en attente. Le pilote surveille.</p></div>';
+      if (done.length) h += '<h4>Derniers plans</h4><div class="card"><ul class="done-list">' + done.slice(-4).reverse().map(function (p) {
+        return '<li><time>' + stamp(p.at) + '</time><span' + (p.status === 'cancelled' ? ' class="x"' : '') + '>' + p.title + '</span></li>';
+      }).join('') + '</ul></div>';
+      host.innerHTML = '<div style="display:flex;flex-direction:column;gap:10px">' + h + '</div>';
+    }
+    if (!wp.manual) pend.forEach(function (p) {
+      var d = cr.internet ? SIM.DELAY_NET : SIM.DELAY_OFF, left = Math.max(0, d - (t - p.at)), cd = $('cd' + p.id), cb = $('cb' + p.id);
+      if (cd) cd.textContent = (cr.internet ? 'La supervision a un soignant au téléphone.' : 'Alarme locale, sans appui de la supervision.') + ' Validation dans ' + left + ' min.';
+      if (cb) cb.style.width = (100 * (1 - left / d)) + '%';
+    });
+  }
+
+  /* ---------- tablette : bâtiment ---------- */
+  var IC = {
+    s: '<svg viewBox="0 0 12 12"><path d="M1 2.5h10M1 6h10M1 9.5h10" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>',
+    v: '<svg viewBox="0 0 12 12"><path d="M2 1.5h8v9H2z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2 1.5l4.5 2v7.5L2 10.5z" fill="currentColor" opacity=".55"/></svg>',
+    a: '<svg viewBox="0 0 12 12"><path d="M1 4c2-2 3 2 5 0s3 2 5 0M1 8.5c2-2 3 2 5 0s3 2 5 0" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>'
+  };
+  var cells = [], eq = {};
+  function initBat() {
+    var h = '';
+    function room(z) { return '<div class="cell" id="c' + z + '"><span class="cn">Ch. ' + (z + 1) + '</span><b class="ct"></b><span class="ci"><i class="pp"></i><span class="ic s">' + IC.s + '</span><span class="ic v">' + IC.v + '</span><span class="ic a">' + IC.a + '</span></span></div>'; }
+    function ref(z) { return '<div class="cell ref" id="c' + z + '"><span class="cn">Pièce refuge ' + (z === 8 ? 'A' : 'B') + '</span><b class="ct"></b><span class="ci"></span><span class="acs"></span></div>'; }
+    [0, 1, 2, 3].forEach(function (z) { h += room(z); }); h += ref(8) + '<div class="corr">Couloir</div>';
+    [4, 5, 6, 7].forEach(function (z) { h += room(z); }); h += ref(9);
+    $('syn').innerHTML = h;
+    $('synLeg').innerHTML = '<span><i class="pp f"></i>résident fragile</span><span><i class="pp"></i>résident</span><span><i class="pp away"></i>absent de sa chambre</span><span><span class="ic">' + IC.s + '</span>stores fermés</span><span><span class="ic">' + IC.v + '</span>ouvrant ouvert</span><span><span class="ic">' + IC.a + '</span>clim en marche</span>';
+    for (var z = 0; z < 10; z++) { var c = $('c' + z); cells.push({ el: c, ct: c.querySelector('.ct'), ci: c.querySelector('.ci'), pp: c.querySelector('.pp'), acs: c.querySelector('.acs') }); }
+    var rows = [['eSt', 'Stores'], ['eVt', 'Ouvrants des chambres'], ['eA', 'Clim de la pièce refuge A'], ['eB', 'Clim de la pièce refuge B'], ['eC', 'Clim centrale des chambres'], ['eL', 'Buanderie et eau chaude'], ['eS', 'Liaison avec la supervision']];
+    $('eq').innerHTML = rows.map(function (r) { return '<dt>' + r[1] + '</dt><dd id="' + r[0] + '"></dd>'; }).join('');
+    rows.forEach(function (r) { eq[r[0]] = $(r[0]); });
+  }
+  function tint(temp) {
+    var n = STOPS.length, a = STOPS[0], b = STOPS[0], f = 0;
+    if (temp >= STOPS[n - 1][0]) a = b = STOPS[n - 1];
+    else if (temp > STOPS[0][0]) for (var i = 1; i < n; i++) if (temp <= STOPS[i][0]) { a = STOPS[i - 1]; b = STOPS[i]; f = (temp - a[0]) / (b[0] - a[0]); break; }
+    function ch(sh) { var x = ((a[1] >> sh) & 255) + (((b[1] >> sh) & 255) - ((a[1] >> sh) & 255)) * f; return Math.round(x + (255 - x) * 0.42); }
+    return 'rgb(' + ch(16) + ',' + ch(8) + ',' + ch(0) + ')';
+  }
+  function refState(w, k) {
+    var fault = k === 0 && cr.panneA;
+    if (fault) return ['En panne', 'bad', 'clim en panne']; if (!w.powered) return ['Coupée', 'bad', 'clim coupée'];
+    if (w.acStop && w.acRef[k]) return ['En sécurité, trop chaud dehors', 'bad', 'clim en sécurité'];
+    if (w.acRef[k] && w.refSet[k] > 25) return ['Veille à 28 °C', 'on', 'veille à 28 °C'];
+    if (w.acRef[k]) return ['Marche, ' + Math.round(w.u[8 + k] * 100) + ' %', 'on', 'clim ' + Math.round(w.u[8 + k] * 100) + ' %'];
+    return ['Arrêt, pièce vide', 'off', 'clim arrêtée'];
+  }
+  function renderBat(e) {
+    var w = cur(), S = SIM.CFG.S, z;
+    setTxt($('batWorld'), view === 'p' ? 'avec le pilote' : 'sans le pilote');
+    for (z = 0; z < 10; z++) {
+      var c = cells[z], cls = 'cell' + (z >= 8 ? ' ref' : '');
+      setTxt(c.ct, fr(w.T[z]) + '°'); c.el.style.background = tint(w.T[z]);
+      if (z < 8) {
+        var r = w.res[z], here = r.zone === z;
+        if (w.stores) cls += ' st'; if (w.vent) cls += ' vt'; if (w.u[z] > 0.03) cls += ' ac';
+        if (here && w.T[z] > SIM.thr(r) + 0.05) cls += ' hot';
+        setTxt(c.pp, '', 'pp' + (r.fragile ? ' f' : '') + (here ? '' : ' away'));
+      } else {
+        var inside = w.res.filter(function (r) { return r.zone === z; }).sort(function (a, b) { return (b.fragile ? 1 : 0) - (a.fragile ? 1 : 0); });
+        setHtml(c.ci, inside.map(function (r) { return '<i class="pp' + (r.fragile ? ' f' : '') + '"></i>'; }).join(''));
+        var rs = refState(w, z - 8); setTxt(c.acs, rs[2]);
+        if (rs[1] === 'bad') cls += ' fault'; if (inside.length && w.T[z] > 26.05) cls += ' hot';
+      }
+      if (c.el._c !== cls) { c.el._c = cls; c.el.className = cls; }
+    }
+    setTxt(eq.eSt, w.stores ? 'Fermés' : 'Ouverts', w.stores ? 'on' : '');
+    setTxt(eq.eVt, w.vent ? 'Ouverts, air frais' : 'Fermés', w.vent ? 'on' : '');
+    var a = refState(w, 0), b = refState(w, 1); setTxt(eq.eA, a[0], a[1]); setTxt(eq.eB, b[0], b[1]);
+    if (!SIM.CFG.roomsAC) setTxt(eq.eC, 'Aucune', 'off');
+    else {
+      var ur = 0, on = 0; for (z = 0; z < 8; z++) { ur += w.u[z]; if (w.roomAc[z]) on++; }
+      if (cr.panneCentrale) setTxt(eq.eC, 'En panne', 'bad'); else if (!w.powered) setTxt(eq.eC, 'Coupée', 'bad');
+      else if (w.acStop) setTxt(eq.eC, 'En sécurité, trop chaud dehors', 'bad');
+      else if (w.cap <= 0) setTxt(eq.eC, 'Arrêtée', 'bad');
+      else if (on === 0) setTxt(eq.eC, 'Arrêtée, chambres vides', 'off');
+      else setTxt(eq.eC, on + ' chambres sur 8, ' + Math.round(ur / 8 * 100) + ' %' + (w.cap < 1 ? ', limitée' : ''), 'on');
+    }
+    setTxt(eq.eL, !w.powered ? 'Coupées' : w.shed ? 'Différées' : (e.h >= 7 && e.h < 20 ? 'En service' : 'À l\'arrêt, la nuit'), !w.powered ? 'bad' : w.shed ? 'on' : '');
+    setTxt(eq.eS, !w.pilot ? 'Aucune' : cr.internet ? 'Connectée' : 'Coupée, mode local', !w.pilot ? 'off' : cr.internet ? '' : 'bad');
+    $('pBar').style.width = Math.min(100, w.power / w.limit * 100) + '%'; $('pBar').className = w.power > w.limit ? 'over' : '';
+    setTxt($('pNow'), Math.round(w.power) + ' kW appelés'); setTxt($('pLim'), w.limit + ' kW disponibles');
+  }
+
+  /* ---------- tablette : journal et bilan ---------- */
+  function renderLog() {
+    var w = cur(), key = view + w.log.length + (w.log.length ? w.log[w.log.length - 1].t : '');
+    if (key === keyLog) return; keyLog = key;
+    setTxt($('logTitle'), view === 'p' ? 'Journal du pilote' : 'Cahier de transmissions, sans pilote');
+    $('log').innerHTML = w.log.slice(-90).reverse().map(function (l) {
+      return '<li class="l-' + l.who + '"><time>' + stamp(l.t) + '</time><span><b>' + l.who + '</b> · ' + l.msg + '</span></li>';
+    }).join('') || '<li><time></time><span class="empty">Rien à signaler pour l\'instant.</span></li>';
+  }
+  function kpi(id, v, bad, good) { setTxt($(id), v, 'num' + (bad ? ' bad' : good ? ' good' : '')); }
+  function crit(state, title, detail) { return '<li class="' + (state === true ? 'ok' : state === false ? 'ko' : '') + '"><i>' + (state === true ? 'Tenu' : state === false ? 'Non tenu' : 'À suivre') + '</i><div>' + title + '<span>' + detail + '</span></div></li>'; }
+  function renderBilan() {
+    var S = SIM.CFG.S, days = Math.max(0.1, (t - (hist.length ? hist[0].t : t)) / 1440);
+    kpi('kN1', fr(wn.maxFragile) + ' °C', wn.maxFragile > S + 0.05); kpi('kP1', fr(wp.maxFragile) + ' °C', wp.maxFragile > S + 0.05, wn.maxFragile > S + 0.05);
+    kpi('kN2', fr(wn.expo, wn.expo < 10 ? 1 : 0) + ' h', wn.expo >= 0.5); kpi('kP2', fr(wp.expo, wp.expo < 10 ? 1 : 0) + ' h', wp.expo >= 0.5, wn.expo >= 0.5);
+    kpi('kN3', wn.maxRef ? fr(wn.maxRef) + ' °C' : '–', wn.maxRef > 26.05); kpi('kP3', wp.maxRef ? fr(wp.maxRef) + ' °C' : '–', wp.maxRef > 26.05, wn.maxRef > 26.05);
+    kpi('kN4', wn.trips ? wn.trips + ' (' + dur(wn.darkMin) + ')' : '0', wn.trips > 0); kpi('kP4', wp.trips ? wp.trips + ' (' + dur(wp.darkMin) + ')' : '0', wp.trips > 0, wn.trips > 0);
+    kpi('kN5', Math.round(wn.acEnergy) + ' kWh'); kpi('kP5', Math.round(wp.acEnergy) + ' kWh', false, wp.acEnergy < wn.acEnergy * 0.95);
+    kpi('kN6', String(wn.gestes), wn.gestes > 0); kpi('kP6', '0', false, wn.gestes > 0);
+    kpi('kP7', wp.alerts + (days >= 1 ? ' (' + fr(wp.alerts / days) + ' par jour)' : ''));
+    kpi('kN8', String(wn.transfers)); kpi('kP8', String(wp.transfers));
+    setHtml($('crit'),
+      crit(wp.maxRef ? wp.maxRef <= 26.05 : null, 'Pièce refuge occupée sous 26 °C', wp.maxRef ? 'Maximum relevé : ' + fr(wp.maxRef) + ' °C.' : 'Pas encore utilisée.') +
+      crit(wp.maxFragile <= S + 0.05, 'Résidents fragiles sous le seuil de ' + S + ' °C', 'Maximum subi : ' + fr(wp.maxFragile) + ' °C.') +
+      crit(wp.trips === 0, 'Clim des pièces refuges jamais délestée', wp.trips === 0 ? 'Aucune coupure de courant.' : pl(wp.trips, 'disjonction') + ' : le délestage a été validé trop tard.') +
+      crit(wp.offline > 0 ? true : null, 'Fonctionne sans Internet', wp.offline > 0 ? (wp.offline >= 2 ? wp.offline + ' plans proposés' : '1 plan proposé') + ' hors ligne, sur l\'alarme locale.' : 'Pas encore testé : coupez Internet dans la régie.') +
+      crit(null, 'Peu d\'alertes pour les soignants', pl(wp.alerts, 'alerte') + ' en ' + dur(Math.round(days * 1440 / 10) * 10) + '. Plafond à fixer par le groupe.'));
+    drawChart();
+  }
+  function drawChart() {
+    var cv = $('chart'), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+    var d = window.devicePixelRatio || 1, cx = cv.getContext('2d');
+    if (cv.width !== Math.round(W * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, H);
+    var L = 26, R = 78, T = 8, B = 18, y0 = 16, y1 = histMax > 41.5 ? 52 : 42, S = SIM.CFG.S;
+    var t0 = hist.length ? hist[0].t : t, t1 = Math.max(t0 + 1440, t);
+    function X(tt) { return L + (tt - t0) / (t1 - t0) * (W - L - R); }
+    function Y(v) { return T + (1 - (clamp(v, y0, y1) - y0) / (y1 - y0)) * (H - T - B); }
+    cx.font = '10.5px ' + css('--mono'); cx.textBaseline = 'middle'; cx.lineWidth = 1;
+    cx.strokeStyle = css('--line'); cx.fillStyle = css('--muted');
+    (y1 > 42 ? [20, 30, 40, 50] : [20, 25, 30, 35, 40]).forEach(function (v) { cx.beginPath(); cx.moveTo(L, Y(v)); cx.lineTo(W - R, Y(v)); cx.stroke(); cx.textAlign = 'right'; cx.fillText(String(v), L - 5, Y(v)); });
+    cx.textAlign = 'center';
+    for (var dd = Math.ceil(t0 / 720) * 720; dd <= t1; dd += 720) { if (X(dd) < L + 12 || X(dd) > W - R - 8) continue; cx.fillText(dd % 1440 === 0 ? 'J' + (dd / 1440 + 1) : '12 h', X(dd), H - 7); }
+    cx.setLineDash([2, 3]); cx.strokeStyle = css('--ok'); cx.beginPath(); cx.moveTo(L, Y(S)); cx.lineTo(W - R, Y(S)); cx.stroke(); cx.setLineDash([]);
+    function line(k, col, wid, dash) {
+      if (hist.length < 2) return; cx.strokeStyle = col; cx.lineWidth = wid; cx.setLineDash(dash || []); cx.beginPath();
+      hist.forEach(function (p, i) { if (i) cx.lineTo(X(p.t), Y(p[k])); else cx.moveTo(X(p.t), Y(p[k])); }); cx.stroke(); cx.setLineDash([]);
+    }
+    line('x', '#aab3c0', 1.2); line('n', css('--crit'), 1.8, [5, 3]); line('p', css('--accent'), 2.2);
+    if (hist.length) {
+      var last = hist[hist.length - 1], labs = [{ y: Y(last.x), txt: 'Dehors', col: '#7d8898' }, { y: Y(last.n), txt: 'Sans pilote', col: css('--crit') }, { y: Y(last.p), txt: 'Avec pilote', col: css('--accent') }, { y: Y(S), txt: 'Seuil ' + S + ' °C', col: css('--ok') }];
+      labs.sort(function (a, c) { return a.y - c.y; });
+      for (var i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 11) labs[i].y = labs[i - 1].y + 11;
+      var over = labs[labs.length - 1].y - (H - B); if (over > 0) labs.forEach(function (l) { l.y -= over; });
+      cx.textAlign = 'left'; cx.font = '600 10.5px ' + css('--body');
+      labs.forEach(function (l) { cx.fillStyle = l.col; cx.fillText(l.txt, W - R + 7, l.y); });
+      [['p', css('--accent')], ['n', css('--crit')]].forEach(function (a) { cx.fillStyle = a[1]; cx.beginPath(); cx.arc(X(last.t), Y(last[a[0]]), 2.8, 0, 7); cx.fill(); });
+    }
+  }
+
+  /* ---------- habillage ---------- */
+  function mix(a, b, f) { function ch(sh) { return Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * f); } return (ch(16) << 16) | (ch(8) << 8) | ch(0); }
+  function hex(c) { return '#' + ('000000' + c.toString(16)).slice(-6); }
+  function render(e, slow) {
+    var w = cur(), dayF = e.L, heat = clamp(lvl / 2, 0, 1), ext = clamp(lvl - 2, 0, 1);
+    setTxt($('clock'), 'Jour ' + (Math.floor(t / 1440) + 1) + ' · ' + hhmm(t));
+    $('stage').style.background = 'linear-gradient(' + hex(mix(0x101c35, mix(mix(0xa9d6f5, 0xf3c98f, heat), 0xe69a6c, ext), dayF)) + ',' + hex(mix(0x2a3f63, mix(mix(0xeaf5fc, 0xfdf0d9, heat), 0xf8d2ae, ext), dayF)) + ')';
+    setTxt($('wTemp'), fr(e.Text) + ' °C dehors'); setTxt($('wVig'), VIGTXT[cr.vig], 'vig v' + cr.vig); setTxt($('orb'), '', 'orb' + (e.S > 0 ? '' : ' night'));
+    $('blackout').classList.toggle('on', !w.powered); $('slowmo').classList.toggle('on', !!slow); if (slow) setTxt($('slowmo'), slow);
+    if (!$('caption').hidden && performance.now() > capUntil) $('caption').hidden = true;
+    // tablette
+    setTxt($('tbClock'), hhmm(t)); setTxt($('tbVig'), VIGSHORT[cr.vig], 'vig v' + cr.vig);
+    var pend = view === 'p' ? wp.plans.filter(function (p) { return p.status === 'proposed'; }).length : 0;
+    setTxt($('tbLink'), view === 'n' ? 'Sans pilote' : cr.internet ? 'Supervision connectée' : 'Hors ligne, mode local'); setTxt($('tbLk'), '', 'lk' + (view === 'n' ? ' none' : cr.internet ? '' : ' off'));
+    $('tbBadge').hidden = !pend; setTxt($('tbBadge'), String(pend));
+    $('tbCall').hidden = !pend; if (pend) { setTxt($('tbCallTxt'), cr.internet ? 'La supervision appelle : un plan attend votre validation.' : 'Alarme locale : un plan attend votre validation.'); $('tbCall').className = 'callbar' + (cr.internet ? '' : ' local'); }
+    if (tab === 'plan') renderPlan(); else if (tab === 'bat') renderBat(e); else if (tab === 'journal') renderLog(); else renderBilan();
+  }
+
+  /* ---------- boucle ---------- */
+  initBat(); reset();
+  three = SCENE.init($('gl'), $('labels'));
+  if (!three) $('gl').innerHTML = '<p>La vue 3D ne peut pas s\'afficher dans ce navigateur. La régie et la tablette fonctionnent quand même.</p>';
+  window.__sim = function () { return { t: t, moving: cur().moving, pending: wp.plans.filter(function (p) { return p.status === 'proposed'; }).length, powered: cur().powered }; };
+  var last = performance.now(), uiAcc = 1;
+  function loop(now) {
+    var dt = Math.min(0.1, (now - last) / 1000); last = now;
+    var wv = cur(), wait = view === 'p' && wp.plans.some(function (p) { return p.status === 'proposed'; }), hold = wait && wp.manual;
+    // on ralentit pour laisser le temps de lire, et tant que vous n'avez pas validé
+    var slow = paused ? '' : hold ? 'En attente : validez le plan sur la tablette' : speed >= 60 ? '' : wait ? 'Ralenti : un soignant valide le plan' : wv.moving ? 'Ralenti pendant le transfert' : '';
+    acc += dt * (paused ? 0 : slow ? Math.min(speed, wait ? 2.5 : 4) : speed);
+    var n = 0; while (acc >= 1 && n < 20 && !paused) { tick(); acc -= 1; n++; }
+    if (acc > 2) acc = 0;
+    var e = SIM.env(t, lvl);
+    if (three) three.frame({ w: cur(), e: e, cr: cr, tf: t + acc, lvl: lvl, S: SIM.CFG.S, roomsAC: SIM.CFG.roomsAC }, dt, now / 1000);
+    uiAcc += dt; if (uiAcc > 0.15) { uiAcc = 0; render(e, slow); }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

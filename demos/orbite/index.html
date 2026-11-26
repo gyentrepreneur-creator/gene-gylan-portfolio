@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>De l'orbite aux abysses — un plan-séquence en 3D temps réel</title>
+<meta name="description" content="Une descente continue de 408 km d'altitude jusqu'à 10 935 mètres sous la mer. Tout est calculé en direct dans votre navigateur.">
+<meta name="theme-color" content="#020609">
+<link rel="preload" href="fonts/archivo-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+
+<!-- Écran de chargement -->
+<div class="loader" id="loader" role="status" aria-live="polite">
+  <div class="loader__in">
+    <p class="loader__kicker">Plan-séquence · 3D temps réel</p>
+    <p class="loader__title">De l'orbite<br><em>aux abysses</em></p>
+    <div class="loader__bar"><i id="loaderBar"></i></div>
+    <p class="loader__meta"><span id="loaderTxt">Allumage des étoiles</span><span id="loaderPct">0 %</span></p>
+  </div>
+</div>
+
+<!-- La scène 3D -->
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<!-- Habillage fixe -->
+<header class="hud hud--top">
+  <a class="brand" href="#top" data-hover>Orbite <span>→</span> Abysses</a>
+  <div class="alt" aria-hidden="true">
+    <span class="alt__label" id="altLabel">Altitude</span>
+    <span class="alt__val" id="altVal">408 km</span>
+  </div>
+</header>
+
+<nav class="rail" aria-label="Chapitres">
+  <div class="rail__line"><i id="railFill"></i></div>
+  <button class="rail__dot" data-p="0.085" data-hover><span>01</span><b>Orbite</b></button>
+  <button class="rail__dot" data-p="0.275" data-hover><span>02</span><b>Atmosphère</b></button>
+  <button class="rail__dot" data-p="0.46" data-hover><span>03</span><b>Relief</b></button>
+  <button class="rail__dot" data-p="0.672" data-hover><span>04</span><b>Surface</b></button>
+  <button class="rail__dot" data-p="0.85" data-hover><span>05</span><b>Abysses</b></button>
+</nav>
+
+<div class="hint" id="hint" aria-hidden="true"><span>Faites défiler</span><i></i></div>
+
+<!-- Textes : fixes, pilotés par la progression du scroll -->
+<main class="texts" id="top">
+  <section class="chap chap--hero" data-in="-1" data-out="0.035">
+    <p class="kicker">Un seul plan · aucune coupure</p>
+    <h1 class="display">De l'orbite<br><em>aux abysses</em></h1>
+    <p class="lead">419 kilomètres de chute, de l'espace jusqu'au fond de l'océan. Rien n'est filmé&nbsp;: tout se calcule sous vos yeux.</p>
+  </section>
+
+  <section class="chap chap--left" data-in="0.055" data-out="0.15">
+    <p class="kicker"><span>01</span> Orbite</p>
+    <h2 class="title">Le silence,<br><em>puis le jour.</em></h2>
+    <p class="lead">À 27&nbsp;600&nbsp;km/h, le soleil se lève seize fois par jour. Celui-ci est pour vous.</p>
+  </section>
+
+  <section class="chap chap--right chap--ink" data-in="0.225" data-out="0.32">
+    <p class="kicker"><span>02</span> Atmosphère</p>
+    <h2 class="title">Traverser<br><em>le ciel.</em></h2>
+    <p class="lead">Les nuages s'écartent sur votre passage. <span class="m">Bougez la souris&nbsp;: ils vous évitent.</span><span class="t">Touchez l'écran&nbsp;: ils vous évitent.</span></p>
+  </section>
+
+  <section class="chap chap--left chap--low" data-in="0.385" data-out="0.53">
+    <p class="kicker"><span>03</span> Relief</p>
+    <h2 class="title">L'heure<br><em>dorée.</em></h2>
+    <p class="lead">Aucune photo ici. Chaque crête, chaque ombre est inventée par une formule, soixante fois par seconde.</p>
+  </section>
+
+  <section class="chap chap--center" data-in="0.585" data-out="0.645">
+    <p class="kicker"><span>04</span> Surface</p>
+    <h2 class="title">Passer de<br><em>l'autre côté.</em></h2>
+  </section>
+
+  <section class="chap chap--right chap--low" data-in="0.69" data-out="0.765">
+    <p class="kicker"><span>04</span> Sous la surface</p>
+    <h2 class="title title--s">Le monde<br><em>change de voix.</em></h2>
+    <p class="lead">La lumière se plie, les couleurs s'éteignent une à une. Le rouge disparaît en premier.</p>
+  </section>
+
+  <section class="chap chap--left" data-in="0.8" data-out="0.9">
+    <p class="kicker"><span>05</span> Abysses</p>
+    <h2 class="title">Ici, la lumière<br><em>est vivante.</em></h2>
+    <p class="lead"><span class="m">Approchez le curseur&nbsp;: elles vous ont remarqué.</span><span class="t">Touchez-les&nbsp;: elles vous ont remarqué.</span></p>
+  </section>
+
+  <section class="chap chap--center chap--end" data-in="0.962" data-out="2">
+    <p class="kicker">− 10&nbsp;935 mètres</p>
+    <h2 class="title">Tout en bas,<br><em>un autre ciel.</em></h2>
+    <button class="btn" id="btnTop" data-hover>Remonter à la surface <span aria-hidden="true">↑</span></button>
+    <p class="credit">Démo 3D temps réel · WebGL, shaders maison, zéro image</p>
+  </section>
+</main>
+
+<!-- Piste de défilement (donne sa longueur à la page) -->
+<div class="track" id="track" aria-hidden="true"></div>
+
+<div class="cursor" id="cursor" aria-hidden="true"><i class="cursor__dot"></i><i class="cursor__ring"></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<noscript><p class="nojs">Cette expérience a besoin de JavaScript pour dessiner la 3D.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
